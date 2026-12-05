@@ -2,7 +2,7 @@
 
 An offline web app for measuring, verifying and planning the Giant Sequoia house (Clayton Inspiration ING762G, 76' × 30').
 
-**Open it:** https://combsbw.github.io/measureme/
+**Open it:** https://combsbw.github.io/measureMe/
 
 **Put it on an iPhone home screen:** open the link in Safari, tap Share, then **Add to Home Screen**. After the first load it works with no signal.
 
