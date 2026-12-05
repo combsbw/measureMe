@@ -1,7 +1,7 @@
 // Details sheet for whatever is selected: lock-in measurements, checks, finishes, editing.
 import * as m from './model.js';
 import { fmtFtIn, fmtSigned, fmtIn } from './measure.js';
-import { rulerEnds, rulerWhere, describeAnchor, isAttached, sameCtx } from './ruler.js';
+import { rulerEnds, rulerWhere, describeAnchor, isAttached, sameCtx, analyzeRuler } from './ruler.js';
 import { openColorPicker } from './color.js';
 import { confirmModal } from './sheets.js';
 
@@ -33,7 +33,7 @@ export function kindLabel(p, it) {
   if (it.kind === 'room') return 'Room';
   if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); return ({ door: 'Interior door', double: 'Double doors', bifold: 'Bifold doors', pocket: 'Pocket door', slider: 'Sliding doors' }[it.type] || 'Opening') + (r ? ' · ' + r.name : ''); }
   if (it.kind === 'object') return (CATS.find((c) => c[0] === it.cat) || ['', 'Item'])[1] + (it.track ? ' · built-in' : '');
-  if (it.kind === 'ruler') return 'Ruler · ' + rulerWhere(p, it);
+  if (it.kind === 'ruler') return (it.pts && it.pts.length > 2 ? 'Span' : 'Ruler') + ' · ' + rulerWhere(p, it);
   return '';
 }
 const when = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch (e) { return ''; } };
@@ -113,27 +113,77 @@ function roomExtras(app, ref, r) {
   return h;
 }
 
+const LINK = '<svg class="ic" viewBox="0 0 24 24" style="width:15px;height:15px;vertical-align:-3px"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+const BASIS = {
+  verified: ['Verified', 'Every measurement this depends on has been taped.'],
+  estimate: ['Estimate', 'Uses plan values for some of the measurements it depends on.'],
+  sketch: ['Sketch', 'One or more points are not tied to anything real, so this cannot be checked.'],
+};
+const legNums = (legs) => legs.map((on, i) => (on ? i + 1 : 0)).filter(Boolean);
+function needRow(app, n, nLegs) {
+  const ln = legNums(n.legs);
+  const sub = [n.alt ? `or ${n.alt}` : '', nLegs > 1 ? `leg${ln.length > 1 ? 's' : ''} ${ln.join(', ')}` : ''].filter(Boolean).join(' · ');
+  return `<button class="mrow need" data-need="${esc(n.ref)}|${n.key}"><span class="dot"></span>
+    <span class="lbl">${esc(n.name)} · ${esc(n.label)}<small>${esc(sub || 'Needed for a verified result')}</small></span>
+    <span class="v">≈ ${fmtFtIn(n.plan)}<small>plan</small></span>${CHEV}</button>`;
+}
 function rulerSection(app, ref, r) {
   const E = rulerEnds(app, r);
+  const A = app.calc && app.calc.id === r.id ? app.calc : analyzeRuler(app.p, r);
   const plan = r.view === 'plan';
-  const LINK = '<svg class="ic" viewBox="0 0 24 24" style="width:15px;height:15px;vertical-align:-3px"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
-  const end = (lbl, an) => `<div class="check"><span>${lbl}<small>${isAttached(an) ? LINK + ' Follows it when it moves' : plan ? 'Fixed point' : 'Point on this wall'}</small></span><b style="font-size:15px;font-family:var(--font);font-weight:600;text-align:right">${esc(describeAnchor(app.p, an))}</b></div>`;
-  const comp = plan
-    ? [['Along the house', Math.abs(E.dx)], ['Back to front', Math.abs(E.dy)]]
-    : [['Along the wall', Math.abs(E.dx)], ['Height difference', Math.abs(E.dy)]];
-  const ang = plan ? (((E.ang % 180) + 180) % 180) : Math.abs(E.ang);
-  let h = `<div class="sec" style="margin-top:4px"><div style="font:700 44px/1 var(--display);letter-spacing:.01em">${fmtFtIn(E.len)}</div><p class="note">${fmtIn(E.len)} · ${plan ? 'straight line on the plan' : 'on ' + esc(rulerWhere(app.p, r))}</p></div>
-    <div class="fgrid" style="margin-top:8px">${comp.map(([l, v]) => `<div class="valbtn" style="cursor:default"><small>${l}</small>${fmtFtIn(v)}</div>`).join('')}<div class="valbtn" style="cursor:default"><small>Angle</small>${Math.round(ang * 10) / 10}°</div></div>
-    <div class="sec"><h3>Ends</h3>${end('Start', r.a)}${end('End', r.b)}</div>
-    <div class="sec"><h3>Straighten</h3><div class="chips">${plan
+  const nLegs = E.legs.length;
+  const [bl, bt] = BASIS[A.basis];
+  let h = `<div class="sec"><div class="calc-total"><b>${A.basis === 'verified' ? '' : '≈ '}${fmtFtIn(E.total)}</b><span class="basis ${A.basis}">${bl}</span></div>
+    <p class="note">${fmtIn(E.total)} · ${nLegs > 1 ? `${nLegs} legs added up` : plan ? 'straight line on the plan' : 'on ' + esc(rulerWhere(app.p, r))}${nLegs > 1 ? ` · ${fmtFtIn(E.straight)} start to end in a straight line` : ''}</p>`;
+  // what is still needed, in plain words
+  if (A.basis === 'verified') {
+    h += `<div class="callout ok"><p>${bt}${A.planned.length ? ` It uses the planned spot of ${esc(A.planned.join(', '))}.` : ''}</p></div>`;
+  } else {
+    h += '<div class="callout">';
+    if (A.loose.length) h += `<p><b>Point${A.loose.length > 1 ? 's' : ''} ${A.loose.map((i) => i + 1).join(', ')}</b> ${A.loose.length > 1 ? 'are' : 'is'} loose, marked <b>?</b> on the drawing. Drag ${A.loose.length > 1 ? 'them' : 'it'} onto a corner, wall, window, door or item so the result follows real measurements.</p>`;
+    if (A.needs.length) h += `<p><b>${A.needs.length} measurement${A.needs.length > 1 ? 's' : ''}</b> still on plan values. ${A.needs.length > 1 ? 'They are' : 'It is'} highlighted in amber on the drawing. Measure ${A.needs.length > 1 ? 'them' : 'it'} for a verified number.</p>
+      <div class="row-btns"><button class="btn small accent" data-a="calc-measure">Measure ${A.needs.length > 1 ? 'all ' + A.needs.length : 'it'}</button></div>`;
+    else if (!A.loose.length) h += `<p>${bt}</p>`;
+    h += '</div>';
+  }
+  if (A.fails.length) h += `<div class="callout"><p><b>Check out of tolerance</b> on something this depends on:</p>${A.fails.map((f) => `<p>${esc(f.label)} · ${fmtSigned(f.diff)}</p>`).join('')}</div>`;
+  h += '</div>';
+  if (A.needs.length) h += `<div class="sec"><h3>Measure these<span>${A.needs.length}</span></h3>${A.needs.map((n) => needRow(app, n, nLegs)).join('')}</div>`;
+  // legs
+  if (nLegs > 1) {
+    h += `<div class="sec"><h3>Legs<span>${fmtFtIn(E.total)}</span></h3>` + E.legs.map((l, i) => {
+      const st = A.legState[i] || 'ok';
+      const from = describeAnchor(app.p, r.pts[i]), to = describeAnchor(app.p, r.pts[i + 1]);
+      return `<div class="leg ${st}"><i>${i + 1}</i><span>${esc(from)} → ${esc(to)}<small>${st === 'ok' ? 'Verified' : st === 'est' ? 'Uses plan values' : 'Loose point'}</small></span><b>${st === 'ok' ? '' : '≈ '}${fmtFtIn(l.len)}</b></div>`;
+    }).join('') + '</div>';
+  } else {
+    const comp = plan
+      ? [['Along the house', Math.abs(E.dx)], ['Back to front', Math.abs(E.dy)]]
+      : [['Along the wall', Math.abs(E.dx)], ['Height difference', Math.abs(E.dy)]];
+    const ang = plan ? (((E.ang % 180) + 180) % 180) : Math.abs(E.ang);
+    h += `<div class="fgrid" style="margin-top:8px">${comp.map(([l, v]) => `<div class="valbtn" style="cursor:default"><small>${l}</small>${fmtFtIn(v)}</div>`).join('')}<div class="valbtn" style="cursor:default"><small>Angle</small>${Math.round(ang * 10) / 10}°</div></div>`;
+  }
+  // points
+  const lbl = (i) => (i === 0 ? 'Start' : i === r.pts.length - 1 ? 'End' : 'Point ' + (i + 1));
+  h += `<div class="sec"><h3>Points<span>${r.pts.length}</span></h3>` + r.pts.map((an, i) => {
+    const loose = A.loose.includes(i);
+    return `<div class="check${loose ? ' bad' : ''}"><span>${lbl(i)}<small>${loose ? 'Loose · drag it onto something real' : isAttached(an) ? LINK + ' Follows it when it moves' : 'Fixed point'}</small></span><b style="font-size:15px;font-family:var(--font);font-weight:600;text-align:right">${esc(describeAnchor(app.p, an))}</b></div>`;
+  }).join('') + `<div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="ru-extend">Add points</button>${r.pts.length > 2 ? '<button class="btn small" data-a="ru-droplast">Remove last point</button>' : ''}</div>
+    <p class="note">Drag the round handles on the drawing to move a point. Points snap to walls, corners, windows, doors and items.</p></div>`;
+  if (A.measured.length) {
+    h += `<details class="sec"><summary class="note">Based on ${A.measured.length} taped measurement${A.measured.length > 1 ? 's' : ''}</summary>` +
+      A.measured.map((d) => `<div class="check"><span>${esc(d.name)}<small>${esc(d.label)}</small></span><b>${fmtFtIn(d.val)}</b></div>`).join('') + '</details>';
+  }
+  if (r.pts.length === 2) {
+    h += `<div class="sec"><h3>Straighten</h3><div class="chips">${plan
       ? '<button class="chip" data-a="ru-straight" data-v="h">Along the house</button><button class="chip" data-a="ru-straight" data-v="v">Back to front</button>'
-      : '<button class="chip" data-a="ru-straight" data-v="h">Level</button><button class="chip" data-a="ru-straight" data-v="v">Plumb (vertical)</button>'}</div>
-      <p class="note">Drag the round handles on the drawing to move an end. Ends snap to walls, corners and items.</p></div>
-    <div class="toggle"><span>Show on drawing</span><span class="switch"><input type="checkbox" data-a="ru-show" ${r.hidden ? '' : 'checked'}><i></i></span></div>
+      : '<button class="chip" data-a="ru-straight" data-v="h">Level</button><button class="chip" data-a="ru-straight" data-v="v">Plumb (vertical)</button>'}</div></div>`;
+  }
+  h += `<div class="toggle"><span>Show on drawing</span><span class="switch"><input type="checkbox" data-a="ru-show" ${r.hidden ? '' : 'checked'}><i></i></span></div>
     <div class="row-btns" style="margin-top:10px">`;
   const here = plan ? app.view === 'plan' : app.view === 'elev' && sameCtx(r.ctx, app.room ? { room: app.room, edge: app.ui.elevEdge || 0 } : { wall: app.ui.elevWall });
   if (!here) h += `<button class="btn" data-a="ru-open">Show it</button>`;
-  h += `<button class="btn danger" data-a="ru-del">Delete ruler</button></div>`;
+  h += `<button class="btn danger" data-a="ru-del">Delete</button></div>`;
   return h;
 }
 
@@ -194,7 +244,7 @@ export function renderInspector(app, ref) {
   if (!it) return '';
   const st = m.status(p, ref);
   let h = `<div class="insp-head"><div><div class="eyebrow">${esc(kindLabel(p, it))}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</div>
-    <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || (it.kind === 'ruler' ? 'Ruler' : it.id))}</button></h2></div>
+    <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || (it.kind === 'ruler' ? (it.pts && it.pts.length > 2 ? 'Span' : 'Ruler') : it.id))}</button></h2></div>
     <div class="insp-actions">${st.state === 'plan' || st.state === 'partial' ? `<button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure</button>` : ringSvg(st)}<button class="icon-btn" data-a="close" aria-label="Close details">${X}</button></div></div>`;
   if (it.kind === 'house') h += `<p class="note">${esc(p.meta.model || '')}. Plan values come from the floor plan and quote until you measure them.</p>`;
   if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); h += `<div class="row-btns" style="margin-top:6px"><button class="btn small" data-a="sel" data-ref="rm:${r.id}">${esc(r.name)}</button><button class="btn small" data-a="view" data-v="elev" data-ref="${ref}">Wall view</button></div>`; }
@@ -215,9 +265,10 @@ export function renderInspector(app, ref) {
 
 export function bindInspector(app, el) {
   el.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-dim],[data-a]');
+    const t = e.target.closest('[data-dim],[data-a],[data-need]');
     if (!t) return;
     if (t.dataset.dim) { const [ref, key] = t.dataset.dim.split('|'); app.openDim(ref, key); return; }
+    if (t.dataset.need) { const [ref, key] = t.dataset.need.split('|'); app.openDim(ref, key, { calc: app.sel }); return; }
     const a = t.dataset.a, ref = t.dataset.ref || app.sel || (app.room ? 'rm:' + app.room : null);
     const p = app.p;
     if (a === 'close') { if (app.sel && app.room && app.sel !== 'rm:' + app.room) app.select(null); else if (app.room) app.unfocus(); else app.select(null); }
@@ -258,13 +309,17 @@ export function bindInspector(app, el) {
     } else if (a === 'rot' || a === 'rotd') {
       app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); });
     } else if (a === 'ru-del') app.deleteRuler(ref);
+    else if (a === 'calc-measure') app.measureCalc(ref);
+    else if (a === 'ru-extend') app.extendRuler(ref);
+    else if (a === 'ru-droplast') app.commit('Remove point', (pp) => { const x = m.getItem(pp, ref); if (x.pts.length > 2) x.pts.pop(); });
     else if (a === 'ru-open') openRulerView(app, ref);
     else if (a === 'ru-straight') {
       const r = m.getItem(p, ref), E = rulerEnds(app, r), v = t.dataset.v;
       app.commit('Straighten ruler', (pp) => {
-        const x = m.getItem(pp, ref);
-        if (x.view === 'plan') x.b = v === 'h' ? { x: E.b[0], y: E.a[1], lbl: 'Straightened' } : { x: E.a[0], y: E.b[1], lbl: 'Straightened' };
-        else x.b = v === 'h' ? { t: x.b.t, z: x.a.z, lbl: 'Level' } : { t: x.a.t, z: x.b.z, lbl: 'Plumb' };
+        const x = m.getItem(pp, ref), a = x.pts[0], b = x.pts[1];
+        if (x.view === 'plan') x.pts[1] = v === 'h' ? { x: E.b[0], y: E.a[1], lbl: 'Straightened' } : { x: E.a[0], y: E.b[1], lbl: 'Straightened' };
+        // keep each axis tied to what it was tied to
+        else x.pts[1] = v === 'h' ? { t: E.b[0], z: E.a[1], ta: b.ta || null, za: a.za || null, lbl: 'Level' } : { t: E.a[0], z: E.b[1], ta: a.ta || null, za: b.za || null, lbl: 'Plumb' };
       });
     } else if (a === 'addtop') app.commit('Add top', (pp) => { const o = m.getItem(pp, ref); o.top = { color: 'f:counter', t: 1.5 }; });
     else if (a === 'rmtop') app.commit('Remove top', (pp) => { m.getItem(pp, ref).top = null; });

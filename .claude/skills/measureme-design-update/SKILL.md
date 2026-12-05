@@ -19,7 +19,7 @@ From the image or description, list each change and sort it:
 
 - **New things**: furniture, cabinets, appliances, window coverings, rugs → `add` to `objects`. Patios, porches, steps, landings, pads, awnings → `add` to `structures`. A new interior door → `addFeature`.
 - **Changed plan values**: a corrected window position or room size from a drawing → `setPlan` on the right ref and key.
-- **Dimension callouts** the owner wants kept on the drawing ("keep 36 in between the sofa and the coffee table") → `add` to `rulers`, with ends attached to the items or room walls so they follow changes.
+- **Dimension callouts** the owner wants kept on the drawing ("keep 36 in between the sofa and the coffee table") → `add` to `rulers` with a `pts` list of two points. Runs with several legs (a walking path, a trim run, a rod around a corner) are spans: three or more `pts`. Tie every point to something real (house corner `hc`, opening edge `op`, door jamb `ft`, room wall `rm`, item `ob`) so the app can tell the owner what to measure for a verified number. Loose `{x, y}` points make it a sketch.
 - **Colors and finishes**: paint chips, brand and code, cabinet or floor colors → `setFinish` (library entry), then `assign` to surfaces.
 - **Field measurements**: numbers the owner says were taped on site → `measure`. Use `measure` only when the owner says the numbers were measured. Drawings and estimates are `setPlan`.
 

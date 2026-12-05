@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import * as m from './model.js';
-import { planPoint, elevFrame } from './ruler.js';
+import { rulerPts, elevFrame } from './ruler.js';
 import { fmtDim } from './measure.js';
 
 const col = (hex) => new THREE.Color(hex);
@@ -285,37 +285,44 @@ export class View3D {
       for (const r of p.rulers || []) {
         const isSel = app.sel === 'ru:' + r.id;
         if (!isSel && (r.hidden || p.settings.showRulers === false)) continue;
-        let A, B;
+        let V;
+        const raw = rulerPts(sc, r, app.dragTemp);
         if (r.view === 'plan') {
-          const a = planPoint(sc, r.a, app.dragTemp), b = planPoint(sc, r.b, app.dragTemp);
-          if (focusRoom && !m.pointInPoly([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], focusRoom.g.pts)) continue;
-          A = new THREE.Vector3(a[0], 1.2, a[1]); B = new THREE.Vector3(b[0], 1.2, b[1]);
+          if (focusRoom) { const c = raw.reduce((s2, q) => [s2[0] + q[0] / raw.length, s2[1] + q[1] / raw.length], [0, 0]); if (!m.pointInPoly(c, focusRoom.g.pts)) continue; }
+          V = raw.map((q) => new THREE.Vector3(q[0], 1.2, q[1]));
         } else {
           const F = elevFrame(sc, r.ctx);
           if (!F) continue;
           if (r.ctx.room != null) {
             if (focus && r.ctx.room !== focus) continue;
             const e = F.e;
-            const at = (an) => new THREE.Vector3(e.a[0] + e.u[0] * an.t + e.n[0] * 1.2, an.z, e.a[1] + e.u[1] * an.t + e.n[1] * 1.2);
-            A = at(r.a); B = at(r.b);
+            V = raw.map(([t, z]) => new THREE.Vector3(e.a[0] + e.u[0] * t + e.n[0] * 1.2, z, e.a[1] + e.u[1] * t + e.n[1] * 1.2));
           } else {
             if (focus || !shell) continue;
             const o = m.OUT[r.ctx.wall];
-            const at = (an) => { const q = m.wallPoint(M, r.ctx.wall, an.t); return new THREE.Vector3(q[0] + o[0] * 1.5, an.z, q[1] + o[1] * 1.5); };
-            A = at(r.a); B = at(r.b);
+            V = raw.map(([t, z]) => { const q = m.wallPoint(M, r.ctx.wall, t); return new THREE.Vector3(q[0] + o[0] * 1.5, z, q[1] + o[1] * 1.5); });
           }
         }
-        const len = A.distanceTo(B);
-        if (len < 0.1) continue;
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, len, 8), new THREE.MeshBasicMaterial({ color: col(isSel ? selCol : '#F2C230') }));
-        rod.position.copy(A).add(B).multiplyScalar(0.5);
-        rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
-        rod.userData.ref = 'ru:' + r.id;
-        G.add(rod); this.pick.push(rod);
-        for (const q of [A, B]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: col('#15201A') })); cap.position.copy(q); G.add(cap); }
-        if (ui.labels) {
-          const sp = textSprite((r.name ? r.name + ' · ' : '') + fmtDim(len), '#1B1A10', 'rgba(242,194,48,0.95)');
-          sp.position.copy(A).add(B).multiplyScalar(0.5); sp.position.y += 5;
+        let total = 0;
+        for (let i = 1; i < V.length; i++) {
+          const A = V[i - 1], B = V[i], len = A.distanceTo(B);
+          total += len;
+          if (len < 0.1) continue;
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, len, 8), new THREE.MeshBasicMaterial({ color: col(isSel ? selCol : '#F2C230') }));
+          rod.position.copy(A).add(B).multiplyScalar(0.5);
+          rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+          rod.userData.ref = 'ru:' + r.id;
+          G.add(rod); this.pick.push(rod);
+          if (ui.labels && V.length > 2) {
+            const sp = textSprite(fmtDim(len), '#1B1A10', 'rgba(242,194,48,0.95)');
+            sp.position.copy(A).add(B).multiplyScalar(0.5); sp.position.y += 5;
+            G.add(sp);
+          }
+        }
+        for (const q of V) { const cap = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: col('#15201A') })); cap.position.copy(q); G.add(cap); }
+        if (ui.labels && V.length >= 2) {
+          const sp = textSprite((r.name ? r.name + ' · ' : '') + (V.length > 2 ? 'Total ' : '') + fmtDim(total), V.length > 2 ? '#F2C230' : '#1B1A10', V.length > 2 ? 'rgba(21,32,26,0.92)' : 'rgba(242,194,48,0.95)');
+          if (V.length > 2) { sp.position.copy(V[V.length - 1]); sp.position.y += 12; } else { sp.position.copy(V[0]).add(V[1]).multiplyScalar(0.5); sp.position.y += 5; }
           G.add(sp);
         }
       }

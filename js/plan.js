@@ -3,7 +3,7 @@
 import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
-import { rulerEnds, rulerSvg, snapMarker, snapPlan, planPoint } from './ruler.js';
+import { rulerPts, rulerSvg, snapMarker, snapPlan, draftSvg, toolDown, toolMove, toolUp } from './ruler.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
@@ -15,7 +15,7 @@ export function palette(light) {
   return {
     ink: g('--ink', '#15201A'), muted: g('--muted', '#56645B'), faint: g('--faint', '#8A968E'), line: g('--line', '#CBD3CC'),
     surface: g('--surface', '#FAFBF8'), canvas: g('--canvas', '#E4E9E2'), sel: g('--sel', '#DB540D'), ok: g('--ok', '#1E8A5A'),
-    warn: g('--warn', '#B87200'), win: g('--win', '#1E66B0'), door: g('--door', '#0B7A57'), idoor: g('--idoor', '#7B3FB0'),
+    warn: g('--warn', '#B87200'), need: g('--need', '#9A5B00'), win: g('--win', '#1E66B0'), door: g('--door', '#0B7A57'), idoor: g('--idoor', '#7B3FB0'),
     wall: g('--wall', '#26322B'), room: g('--room', '#DFE5DD'), room2: g('--room2', '#D7DED5'),
   };
 }
@@ -62,7 +62,7 @@ export function dimChain(o, origin, u, nrm, offPx, segs, s, pal) {
       const t1 = [q[0] + (u[0] + nrm[0]) * 4 * k, q[1] + (u[1] + nrm[1]) * 4 * k], t2 = [q[0] - (u[0] + nrm[0]) * 4 * k, q[1] - (u[1] + nrm[1]) * 4 * k];
       h += `<line x1="${t1[0]}" y1="${t1[1]}" x2="${t2[0]}" y2="${t2[1]}" class="dimline ${cls}" stroke-width="${1.3 * k}"/>`;
     }
-    const txt = (cls === 'plan' ? '≈ ' : '') + sg.label;
+    const txt = (cls === 'plan' || cls === 'need' ? '≈ ' : '') + sg.label;
     const w = (txt.length * 6.6 + 10) * k;
     const segLen = Math.abs(sg.t1 - sg.t0) * s;
     let q = off;
@@ -86,7 +86,7 @@ export function dimState(app, ref, key) {
   const it = m.getItem(app.p, ref);
   if (!it || !it.dims || !it.dims[key]) return 'free';
   if (app.kp && app.kp.ref === ref && app.kp.key === key) return 'active';
-  if (!m.isMeasured(it.dims[key])) return 'plan';
+  if (!m.isMeasured(it.dims[key])) return app.needSet && app.needSet.has(ref + '|' + key) ? 'need' : 'plan';
   const bad = m.checks(app.p, ref).some((c) => !c.ok);
   return bad ? 'warn' : 'done';
 }
@@ -227,11 +227,12 @@ export function drawPlan(app, s, pal, opt = {}) {
     }
   }
 
-  // rulers
-  h += planRulers(app, k, pal, sel);
+  // rulers (the selected one goes on top of its measurement callouts)
+  h += planRulers(app, k, pal, sel, false);
 
   // selection dimensions
   if (!opt.noDims) h += selectionDims(app, s, pal);
+  h += planRulers(app, k, pal, sel, true);
 
   // corner badges
   for (const [kk, c] of Object.entries({ A: [0, 0], B: [L, 0], C: [L, D], D: [0, D] })) {
@@ -250,26 +251,90 @@ export function drawPlan(app, s, pal, opt = {}) {
   return h;
 }
 
-function planRulers(app, k, pal, sel) {
+const PLAN_AD = { view: 'plan', ctx: () => null, toDisp: (q) => q };
+function planRulers(app, k, pal, sel, selPass) {
   let h = '';
   const show = app.p.settings.showRulers !== false;
   for (const r of app.p.rulers || []) {
     if (r.view !== 'plan') continue;
     const isSel = sel === 'ru:' + r.id;
+    if (isSel !== !!selPass) continue;
     if (!isSel && (!show || r.hidden)) continue;
-    const E = rulerEnds(app, r);
-    let a = E.a, b = E.b;
-    const ed = app.rulerEdit;
-    if (ed && ed.id === r.id && ed.res) { if (ed.which === 'a') a = ed.res.pt; else b = ed.res.pt; }
-    h += rulerSvg(a, b, Math.hypot(b[0] - a[0], b[1] - a[1]), k, pal, { id: r.id, sel: isSel, name: r.name });
-    if (ed && ed.id === r.id && ed.res) h += snapMarker(ed.res.pt, ed.res.lbl, k, pal);
+    let pts = rulerPts(app.scene, r, app.dragTemp);
+    const ed = app.rulerEdit && app.rulerEdit.id === r.id ? app.rulerEdit : null;
+    if (ed && ed.res) { pts = pts.slice(); pts[ed.i] = ed.res.pt; }
+    const A = isSel && app.calc && app.calc.id === r.id ? app.calc : null;
+    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: A && A.loose });
+    if (ed && ed.res) h += snapMarker(ed.res.pt, ed.res.lbl, k, pal);
   }
-  if (app.view === 'plan' && app.rulerDraft) {
-    const d = app.rulerDraft;
-    h += rulerSvg(d.a.pt, d.b.pt, Math.hypot(d.b.pt[0] - d.a.pt[0], d.b.pt[1] - d.a.pt[1]), k, pal, { draft: true });
-    h += snapMarker(d.a.pt, '', k, pal) + snapMarker(d.b.pt, d.b.lbl, k, pal);
+  if (selPass && app.view === 'plan') h += draftSvg(app, PLAN_AD, k, pal);
+  return h;
+}
+
+// Tappable amber callouts on every measurement a selected calculation still needs.
+function needPin(pt, ref, key, txt, s) {
+  const k = 1 / s, w = (txt.length * 6.6 + 14) * k, hh = 20 * k;
+  return `<g class="dimlab need" data-dim="${esc(ref)}|${esc(key)}"><rect x="${pt[0] - w / 2}" y="${pt[1] - hh / 2}" width="${w}" height="${hh}" rx="${10 * k}" stroke-width="${1 * k}"/><text x="${pt[0]}" y="${pt[1] + 0.5 * k}" font-size="${12.5 * k}">${esc(txt)}</text></g>`;
+}
+const SHORT = { sill: 'Sill', height: 'Height', h: 'Ceiling', z: 'Off floor', floorH: 'Grade to floor', wallH: 'Floor to eave', extWall: 'Wall thickness' };
+function needOverlay(app, s, pal) {
+  const A = app.calc;
+  if (!A || !A.needs.length) return '';
+  const p = app.p, sc = app.scene, M = sc.M, k = 1 / s;
+  const ds = (ref, key) => dimState(app, ref, key);
+  const byRef = new Map();
+  for (const n of A.needs) { if (!byRef.has(n.ref)) byRef.set(n.ref, new Set()); byRef.get(n.ref).add(n.key); }
+  const pinTxt = (it, key) => `${SHORT[key] || key} ≈ ${fmtDim(m.val(it.dims[key]))}`;
+  let h = '';
+  for (const [ref, keys] of byRef) {
+    const it = m.getItem(p, ref);
+    if (!it) continue;
+    if (ref === 'house') {
+      const L = M.L, D = M.D;
+      const W = { back: [[0, 0], [1, 0], [0, -1], L], front: [[0, D], [1, 0], [0, 1], L], left: [[0, 0], [0, 1], [-1, 0], D], right: [[L, 0], [0, 1], [1, 0], D] };
+      let i = 0;
+      for (const key of keys) {
+        if (W[key]) { const [o, u, n, len] = W[key]; h += dimChain(null, o, u, n, 34, [{ t0: 0, t1: len, label: fmtDim(m.val(it.dims[key])), ref, key, state: ds(ref, key) }], s, pal); }
+        else h += needPin([L / 2 + (i++ - 1) * 150 * k, D + 64 * k], ref, key, pinTxt(it, key), s);
+      }
+    } else if (it.kind === 'opening' || it.kind === 'structure') {
+      const so = (it.kind === 'opening' ? sc.openings : sc.structures).find((x) => x.ref === ref);
+      if (!so) continue;
+      const origin = m.wallPoint(M, it.wall, 0), u = m.wallDir(it.wall), out = m.OUT[it.wall];
+      if (keys.has('fromA') || keys.has('width') || keys.has('fromB')) {
+        h += dimChain(null, origin, u, out, 30, [
+          { t0: 0, t1: so.s, label: fmtDim(so.s), ref, key: 'fromA', state: ds(ref, 'fromA') },
+          { t0: so.s, t1: so.e, label: fmtDim(so.w), ref, key: 'width', state: ds(ref, 'width') },
+          { t0: so.e, t1: so.len, label: fmtDim(it.dims.fromB.val != null ? it.dims.fromB.val : so.len - so.e), ref, key: 'fromB', state: ds(ref, 'fromB') },
+        ], s, pal);
+      }
+      let i = 0;
+      for (const key of keys) if (!['fromA', 'width', 'fromB'].includes(key)) h += needPin(m.wallOutPoint(M, it.wall, (so.s + so.e) / 2, (64 + 24 * i++) * k), ref, key, `${it.id} ${pinTxt(it, key)}`, s);
+    } else if (it.kind === 'room') {
+      const g = sc.rooms.find((x) => x.ref === ref).g;
+      for (const key of keys) {
+        if (key === 'h') { h += needPin([g.lp[0], g.lp[1] + 34 * k], ref, key, pinTxt(it, key), s); continue; }
+        const e = g.edges[+key.slice(1)];
+        if (e) h += dimChain(null, e.a, e.u, e.n, 16, [{ t0: 0, t1: e.len, label: fmtDim(e.len), ref, key, state: ds(ref, key) }], s, pal);
+      }
+    } else if (it.kind === 'feature') {
+      const f = sc.features.find((x) => x.ref === ref);
+      if (!f) continue;
+      const e = f.edge;
+      if (keys.has('fromStart') || keys.has('width') || keys.has('fromEnd')) {
+        h += dimChain(null, e.a, e.u, e.n, 30, [
+          { t0: 0, t1: f.s, label: fmtDim(f.s), ref, key: 'fromStart', state: ds(ref, 'fromStart') },
+          { t0: f.s, t1: f.e, label: fmtDim(f.w), ref, key: 'width', state: ds(ref, 'width') },
+          { t0: f.e, t1: e.len, label: fmtDim(it.dims.fromEnd.val != null ? it.dims.fromEnd.val : e.len - f.e), ref, key: 'fromEnd', state: ds(ref, 'fromEnd') },
+        ], s, pal);
+      }
+      if (keys.has('height')) { const c = [(f.a[0] + f.b[0]) / 2 + e.n[0] * 40 * k, (f.a[1] + f.b[1]) / 2 + e.n[1] * 40 * k]; h += needPin(c, ref, 'height', `${it.name} ${pinTxt(it, 'height')}`, s); }
+    } else if (it.kind === 'object') {
+      if (keys.has('w') || keys.has('d') || keys.has('offL') || keys.has('offB')) h += objectDims(app, it, s, pal, keys);
+      let i = 0;
+      for (const key of keys) if (key === 'h' || key === 'z') h += needPin([it.x, it.y + (i++) * 24 * k], ref, key, `${it.name} ${pinTxt(it, key)}`, s);
+    }
   }
-  if (app.view === 'plan' && app.rulerPending && app.rulerPending.view === 'plan') h += snapMarker(app.rulerPending.pt, app.rulerPending.lbl || 'Start', k, pal);
   return h;
 }
 
@@ -335,6 +400,8 @@ function selectionDims(app, s, pal) {
     ], s, pal);
   } else if (it.kind === 'object') {
     h += objectDims(app, it, s, pal);
+  } else if (it.kind === 'ruler') {
+    h += needOverlay(app, s, pal);
   }
   return h;
 }
@@ -367,7 +434,9 @@ function roomDims(app, ref, s, pal, faint) {
   return h;
 }
 
-function objectDims(app, o, s, pal) {
+// only: a Set of keys to draw (the needs overlay); all when omitted
+function objectDims(app, o, s, pal, only) {
+  const want = (key) => !only || only.has(key);
   const p = app.p, ref = 'ob:' + o.id;
   const drag = app.dragTemp && app.dragTemp.id === o.id ? app.dragTemp : null;
   const oo = drag ? Object.assign({}, o, { x: drag.x, y: drag.y }) : o;
@@ -377,8 +446,8 @@ function objectDims(app, o, s, pal) {
   const e01 = [c[1][0] - c[0][0], c[1][1] - c[0][1]], L01 = Math.hypot(...e01);
   const e12 = [c[2][0] - c[1][0], c[2][1] - c[1][1]], L12 = Math.hypot(...e12);
   const u1 = [e01[0] / L01, e01[1] / L01], u2 = [e12[0] / L12, e12[1] / L12];
-  h += dimChain(null, c[0], u1, [-u2[0], -u2[1]], 18, [{ t0: 0, t1: L01, label: fmtDim(o.w), ref, key: 'w', state: st('w') }], s, pal);
-  h += dimChain(null, c[1], u2, u1, 18, [{ t0: 0, t1: L12, label: fmtDim(o.d), ref, key: 'd', state: st('d') }], s, pal);
+  if (want('w')) h += dimChain(null, c[0], u1, [-u2[0], -u2[1]], 18, [{ t0: 0, t1: L01, label: fmtDim(o.w), ref, key: 'w', state: st('w') }], s, pal);
+  if (want('d')) h += dimChain(null, c[1], u2, u1, 18, [{ t0: 0, t1: L12, label: fmtDim(o.d), ref, key: 'd', state: st('d') }], s, pal);
   const room = o.room ? app.scene.rooms.find((r) => r.item.id === o.room) : null;
   if (room) {
     const rb = room.g.bbox, bb = m.objBox(oo);
@@ -389,9 +458,9 @@ function objectDims(app, o, s, pal) {
       const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       return dimChain(null, a, u, [0, 0], 0, [{ t0: 0, t1: len, label, ref, key, state: st(key) }], s, pal);
     };
-    h += seg([rb[0], cy], [bb[0], cy], 'offL', fmtDim(bb[0] - rb[0]));
-    h += seg([cx, rb[1]], [cx, bb[1]], 'offB', fmtDim(bb[1] - rb[1]));
-    if (!o.track) {
+    if (want('offL')) h += seg([rb[0], cy], [bb[0], cy], 'offL', fmtDim(bb[0] - rb[0]));
+    if (want('offB')) h += seg([cx, rb[1]], [cx, bb[1]], 'offB', fmtDim(bb[1] - rb[1]));
+    if (!o.track && !only) {
       h += seg([bb[2], cy], [rb[2], cy], 'offR', fmtDim(rb[2] - bb[2]));
       h += seg([cx, bb[3]], [cx, rb[3]], 'offF', fmtDim(rb[3] - bb[3]));
     }
@@ -439,19 +508,13 @@ export class PlanView {
     if (ref && ref.startsWith('rm:')) { this.app.focusRoom(ref.slice(3)); return; }
     this.pz.zoomAt(2, e.clientX, e.clientY);
   }
-  rulerTol() { return 14 / this.pz.s; }
+  ad() {
+    const app = this.app, tol = 14 / this.pz.s;
+    return { view: 'plan', ctx: () => null, toPt: (w) => w, toDisp: (q) => q, s: this.pz.s, snap: (pt, from) => snapPlan(app, pt, tol, from) };
+  }
   dragStart(t, w) {
     const app = this.app;
-    const hd = t.closest && t.closest('[data-handle]');
-    if (hd && app.sel && app.sel.startsWith('ru:')) {
-      const r = m.getItem(app.p, app.sel);
-      if (r && r.view === 'plan') { app.rulerEdit = { id: r.id, which: hd.getAttribute('data-handle'), res: null }; return true; }
-    }
-    if (app.tool === 'ruler') {
-      const from = app.rulerPending && app.rulerPending.view === 'plan' ? app.rulerPending.pt : null;
-      this.rStart = { raw: w, res: snapPlan(app, w, this.rulerTol(), from), target: t, moved: false };
-      return true;
-    }
+    if (toolDown(app, this.ad(), t, w)) return true;
     const it = t.closest && t.closest('[data-ref]');
     if (!it) return false;
     const ref = it.getAttribute('data-ref');
@@ -464,19 +527,7 @@ export class PlanView {
   }
   drag(w) {
     const app0 = this.app;
-    if (app0.rulerEdit) {
-      const r = m.getItem(app0.p, 'ru:' + app0.rulerEdit.id);
-      const other = planPoint(app0.scene, app0.rulerEdit.which === 'a' ? r.b : r.a);
-      app0.rulerEdit.res = snapPlan(app0, w, this.rulerTol(), other);
-      this.render(); return;
-    }
-    if (this.rStart) {
-      const st = this.rStart;
-      if (!st.moved && m.dist(w, st.raw) * this.pz.s < 6) return;
-      st.moved = true; app0.rulerPending = null;
-      app0.rulerDraft = { a: st.res, b: snapPlan(app0, w, this.rulerTol(), st.res.pt) };
-      this.render(); return;
-    }
+    if (app0.rulerEdit || app0.mstart) { if (toolMove(app0, this.ad(), w)) this.render(); return; }
     if (!this.dragO) return;
     const app = this.app, { o, dx, dy } = this.dragO;
     const snap = app.p.settings.snap !== false;
@@ -486,27 +537,7 @@ export class PlanView {
   }
   dragEnd(cancel) {
     const app = this.app;
-    if (app.rulerEdit) {
-      const ed = app.rulerEdit; app.rulerEdit = null;
-      if (ed.res && !cancel) app.commit('Move ruler end', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r[ed.which] = ed.res.an; });
-      else this.render();
-      return;
-    }
-    if (this.rStart) {
-      const st = this.rStart; this.rStart = null;
-      if (cancel) { app.rulerDraft = null; this.render(); return; }
-      if (st.moved && app.rulerDraft) {
-        const d = app.rulerDraft; app.rulerDraft = null;
-        if (m.dist(d.a.pt, d.b.pt) >= 0.25) app.addRuler('plan', null, d.a.an, d.b.an); else this.render();
-        return;
-      }
-      const rt = st.target.closest && st.target.closest('[data-ref^="ru:"]');
-      if (!app.rulerPending && rt) { app.select(rt.getAttribute('data-ref')); return; }
-      if (!app.rulerPending) { app.rulerPending = Object.assign({ view: 'plan' }, st.res); app.toast('Start set. Tap or drag to the end point.'); this.render(); return; }
-      const a = app.rulerPending; app.rulerPending = null;
-      if (m.dist(a.pt, st.res.pt) >= 0.25) app.addRuler('plan', null, a.an, st.res.an); else this.render();
-      return;
-    }
+    if (app.rulerEdit || app.mstart) { toolUp(app, this.ad(), cancel); return; }
     const d = app.dragTemp;
     this.dragO = null;
     app.dragTemp = null;

@@ -1,6 +1,6 @@
 {
   "name": "measureme",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Offline PWA to measure, verify, lock in and plan the Giant Sequoia house.",

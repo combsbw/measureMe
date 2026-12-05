@@ -7,7 +7,7 @@ import { ElevView } from './elev.js';
 import { openKeypad } from './keypad.js';
 import { renderInspector, bindInspector } from './inspector.js';
 import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
-import { refreshRulerCache, newRulerId, rulerEnds } from './ruler.js';
+import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint } from './ruler.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -19,7 +19,7 @@ const ICON = {
 const PREFS_KEY = 'mm-ui';
 const app = {
   p: null, scene: null, sel: null, room: null, view: 'plan', kp: null, dragTemp: null,
-  tool: null, rulerDraft: null, rulerPending: null, rulerEdit: null,
+  tool: null, mdraft: null, mstart: null, mpreview: null, rulerEdit: null, calc: null, needSet: null,
   ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
   sheet: 'peek', undo: [], redo: [], photos: [],
 };
@@ -90,7 +90,7 @@ function refBox(ref) {
   if (it.kind === 'structure') return grow(m.bbox(sc.structures.find((x) => x.ref === ref).corners), 60);
   if (it.kind === 'feature') { const f = sc.features.find((x) => x.ref === ref); return grow(sc.rooms.find((r) => r.item === f.room).g.bbox, 30); }
   if (it.kind === 'object') return grow(sc.objects.find((x) => x.ref === ref).box, 70);
-  if (it.kind === 'ruler' && it.view === 'plan') { const E = rulerEnds(app, it); return grow(m.bbox([E.a, E.b]), 60); }
+  if (it.kind === 'ruler' && it.view === 'plan') { const E = rulerEnds(app, it); return grow(m.bbox(E.pts), 60); }
   return null;
 }
 app.select = (ref, opts = {}) => {
@@ -121,7 +121,7 @@ app.unfocus = () => {
 };
 app.setView = (v) => {
   app.view = v;
-  if (v === '3d') { app.tool = null; app.rulerPending = null; app.rulerDraft = null; }
+  if (v === '3d') { app.tool = null; app.mdraft = null; }
   document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
   $('#plan').toggleAttribute('hidden', v !== 'plan'); $('#elev').toggleAttribute('hidden', v !== 'elev'); $('#three').toggleAttribute('hidden', v !== '3d');
   savePrefs();
@@ -158,9 +158,12 @@ export function setObjectValue(p, o, key, v) {
   else if (key === 'offF') o.y += rb[3] - v - bb[3];
   m.syncObjDims(p, o);
 }
-app.openDim = (ref, key) => {
+// opts.calc: measuring for a calculation (ruler ref). Keeps the calculation selected and
+// "Save and next" walks through the rest of what it needs.
+app.openDim = (ref, key, opts = {}) => {
   const p = app.p, it = m.getItem(p, ref);
   if (!it) return;
+  if (!opts.calc && app.sel && app.sel.startsWith('ru:') && app.needSet && app.needSet.has(ref + '|' + key)) opts = { calc: app.sel };
   const slot = m.slots(p, ref).find((s) => s.key === key);
   if (it.locked) { app.toast(`${it.name} is locked`, 'Unlock', () => app.unlock(ref)); return; }
   if (!slot) {
@@ -175,19 +178,30 @@ app.openDim = (ref, key) => {
     });
     return;
   }
-  if (app.sel !== ref) app.sel = ref;
+  const calc = opts.calc && m.getItem(p, opts.calc) ? opts.calc : null;
+  if (!calc && app.sel !== ref) app.sel = ref;
   app.kp = { ref, key };
   app.render();
   const d = it.dims[key];
   const nextKey = m.nextInItem(p, ref, key);
   const q = m.queue(p).filter((x) => !(x.ref === ref && x.key === key));
+  const calcLeft = calc ? analyzeRuler(p, m.getItem(p, calc)).needs.filter((n) => !(n.ref === ref && n.key === key)).length : 0;
+  const nd = calc && app.calc ? app.calc.needs.find((n) => n.ref === ref && n.key === key) : null;
   openKeypad({
-    eyebrow: it.name, title: slot.label, hint: slot.hint, plan: d.plan, current: d.val, canNext: !!(nextKey && nextKey !== key) || q.length > 0,
-    footer: slot.req ? null : 'Optional measurement',
+    eyebrow: (calc ? 'For ' + (m.getItem(p, calc).name || 'the calculation') + ' · ' : '') + it.name, title: slot.label,
+    hint: [slot.hint ? slot.hint.replace(/([^.])$/, '$1.') : '', nd && nd.alt ? `Or measure “${nd.alt}” instead if that end is easier to reach.` : ''].filter(Boolean).join(' '),
+    plan: d.plan, current: d.val, canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
+    footer: calc ? (calcLeft ? `${calcLeft} more after this for the calculation` : 'Last one the calculation needs') : slot.req ? null : 'Optional measurement',
     onSave: (v, { next }) => {
       app.kp = null;
       app.commit(`${it.name}: ${slot.label}`, (pp) => m.setMeasure(pp, ref, key, v));
       const st = m.status(app.p, ref);
+      if (calc) {
+        const A = analyzeRuler(app.p, m.getItem(app.p, calc));
+        if (next && A.needs[0]) { app.openDim(A.needs[0].ref, A.needs[0].key, { calc }); return; }
+        app.toast(A.basis === 'verified' ? 'Calculation verified: ' + fmtFtIn(A.total) : `Saved ${fmtFtIn(v)} · ${A.needs.length} more needed`);
+        return;
+      }
       if (next) {
         const nk = m.nextInItem(app.p, ref, key);
         if (nk && nk !== key) { app.openDim(ref, nk); return; }
@@ -223,25 +237,69 @@ app.unlock = async (ref) => {
   const it = m.getItem(app.p, ref);
   if (await confirmModal(`Unlock ${it.name}?`, 'Its measurements can be changed again. The history of each value is kept.', 'Unlock')) app.commit('Unlock', (p) => m.setLock(p, ref, false));
 };
-/* ---------- rulers ---------- */
+/* ---------- rulers and spans ---------- */
+const TOOL_TIPS = {
+  ruler: 'Drag between two points, or tap start then end',
+  span: 'Tap each point in order, then Finish',
+};
 app.setTool = (t) => {
-  app.tool = app.tool === t ? null : t;
-  app.rulerPending = null; app.rulerDraft = null;
-  if (app.tool === 'ruler' && app.view === '3d') app.setView('plan');
-  if (app.tool === 'ruler') app.toast('Ruler: drag between two points, or tap the start then the end. Use two fingers to pan.');
+  app.tool = t && app.tool === t ? null : t;
+  app.mdraft = null; app.mstart = null; app.mpreview = null;
+  if (app.tool && app.view === '3d') app.setView('plan');
+  if (app.tool) app.toast(TOOL_TIPS[app.tool]);
   app.render();
 };
-app.addRuler = (view, ctx, a, b) => {
+app.undoPoint = () => { if (app.mdraft && app.mdraft.pts.length) { app.mdraft.pts.pop(); if (!app.mdraft.pts.length && !app.mdraft.replace) app.mdraft = null; app.render(); } };
+app.cancelDraft = () => { const rep = app.mdraft && app.mdraft.replace; app.mdraft = null; if (rep) app.setTool(null); else app.render(); };
+app.finishDraft = () => {
+  const d = app.mdraft;
+  if (!d) return;
+  const pts = [];
+  for (const r of d.pts) if (!pts.length || m.dist(pts[pts.length - 1].pt, r.pt) >= 0.25) pts.push(r);
+  if (pts.length < 2) { app.toast('Add at least two points'); return; }
+  const span = app.tool === 'span';
+  app.mdraft = null;
+  if (d.replace) {
+    app.commit('Change span points', (p) => { const r = m.getItem(p, 'ru:' + d.replace); r.pts = pts.map((x) => x.an); });
+    app.tool = null;
+    app.select('ru:' + d.replace, { keepView: true });
+    return;
+  }
+  $('#toast').hidden = true;
+  app.addRuler(d.view, d.ctx, pts.map((x) => x.an));
+  if (span) { app.tool = null; app.render(); }
+};
+// Continue an existing ruler or span: its points become the draft.
+app.extendRuler = (ref) => {
+  const r = m.getItem(app.p, ref);
+  if (!r) return;
+  let toRes;
+  if (r.view === 'plan') toRes = (an) => ({ pt: planPoint(app.scene, an), an });
+  else { const F = elevFrame(app.scene, r.ctx); toRes = (an) => { const q = elevPoint(F, an); return { pt: [F.X(q[0]), q[1]], an }; }; }
+  app.tool = 'span';
+  app.mdraft = { view: r.view, ctx: r.ctx, pts: r.pts.map(toRes), replace: r.id };
+  app.sel = null;
+  app.toast('Tap more points, then Finish');
+  app.render();
+};
+app.addRuler = (view, ctx, pts) => {
   const id = newRulerId();
-  app.commit('Add ruler', (p) => {
+  app.commit(pts.length > 2 ? 'Add span' : 'Add ruler', (p) => {
     p.rulers = p.rulers || [];
     p.settings.showRulers = true;
-    p.rulers.push({ id, kind: 'ruler', name: '', view, ctx: ctx || null, a, b, hidden: false, created: new Date().toISOString() });
+    p.rulers.push({ id, kind: 'ruler', name: '', view, ctx: ctx || null, pts, hidden: false, created: new Date().toISOString() });
   });
   app.sel = 'ru:' + id;
   app.render();
 };
 app.deleteRuler = (ref) => { app.commit('Delete ruler', (p) => { p.rulers = p.rulers.filter((r) => 'ru:' + r.id !== ref); }); if (app.sel === ref) app.select(null); };
+app.measureCalc = (ref) => {
+  const r = m.getItem(app.p, ref);
+  if (!r) return;
+  const A = analyzeRuler(app.p, r);
+  if (!A.needs.length) { app.toast(A.loose.length ? 'Snap the loose points to something first' : 'Nothing left to measure'); return; }
+  app.openDim(A.needs[0].ref, A.needs[0].key, { calc: ref });
+};
 
 app.moveObject = (id, x, y) => app.commit('Move item', (p) => {
   const o = p.objects.find((q) => q.id === id);
@@ -275,8 +333,19 @@ function renderCtx() {
   const room = app.room && p.rooms.find((r) => r.id === app.room);
   if (room) h += `<button class="chip back" data-c="unfocus">${ICON.back}House</button><span class="chip crumb">${esc(room.name)}</span><span class="ctx-sep"></span>`;
   const rulersChip = `<button class="chip" data-c="rulers" aria-pressed="${p.settings.showRulers !== false}">Rulers</button>`;
-  if (app.tool === 'ruler' && app.view !== '3d') {
-    h += `<span class="chip" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600">${app.rulerPending ? 'Tap the end point' : 'Ruler on'}</span><button class="chip" data-c="tool-off">Done</button><span class="ctx-sep"></span>`;
+  if (app.tool && app.view !== '3d') {
+    const d = app.mdraft, n = d ? d.pts.length : 0;
+    const on = 'style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600"';
+    if (app.tool === 'ruler') h += `<span class="chip" ${on}>${n ? 'Tap the end point' : 'Ruler on'}</span>${n ? '<button class="chip" data-c="draft-cancel">Cancel</button>' : ''}<button class="chip" data-c="tool-off">Done</button>`;
+    else {
+      let tot = 0;
+      for (let i = 1; i < n; i++) tot += m.dist(d.pts[i - 1].pt, d.pts[i].pt);
+      h += `<span class="chip" ${on}>${n ? `${n} point${n > 1 ? 's' : ''}${n > 1 ? ' · ' + fmtFtIn(tot) : ''}` : 'Span: tap the first point'}</span>`;
+      if (n) h += '<button class="chip" data-c="draft-undo">Undo point</button>';
+      if (n >= 2) h += '<button class="chip" data-c="draft-finish" style="border-color:var(--ink);font-weight:600">Finish</button>';
+      h += `<button class="chip" data-c="${n ? 'draft-cancel' : 'tool-off'}">Cancel</button>`;
+    }
+    h += '<span class="ctx-sep"></span>';
   }
   if (app.view === 'plan') {
     h += `<button class="chip" data-c="color" data-v="status" aria-pressed="${app.ui.color === 'status'}">Status</button><button class="chip" data-c="color" data-v="finish" aria-pressed="${app.ui.color === 'finish'}">Colors</button>`;
@@ -324,17 +393,28 @@ function renderSheet() {
 function positionFabs() {
   const ins = app.insets();
   $('#fabs').style.bottom = (ins.bottom + 14) + 'px';
-  const rb = $('#btnRuler');
-  rb.classList.toggle('on', app.tool === 'ruler');
-  rb.setAttribute('aria-pressed', String(app.tool === 'ruler'));
-  rb.hidden = app.view === '3d';
+  $('#fabsL').style.bottom = (ins.bottom + 14) + 'px';
+  for (const [id, t] of [['#btnRuler', 'ruler'], ['#btnSpan', 'span']]) {
+    const b = $(id);
+    b.classList.toggle('on', app.tool === t);
+    b.setAttribute('aria-pressed', String(app.tool === t));
+    b.hidden = app.view === '3d';
+  }
   $('#btnUndo').disabled = !app.undo.length;
   $('#btnRedo').disabled = !app.redo.length;
 }
 
+function updateCalc() {
+  const r = app.sel && app.sel.startsWith('ru:') ? m.getItem(app.p, app.sel) : null;
+  if (!r) { app.calc = null; app.needSet = null; return; }
+  const A = analyzeRuler(app.p, r);
+  app.calc = Object.assign({ id: r.id }, A);
+  app.needSet = new Set(A.needs.map((n) => n.ref + '|' + n.key));
+}
 app.render = () => {
   if (!app.p) return;
   if (!app.scene) app.derive();
+  updateCalc();
   renderProgress();
   renderCtx();
   renderSheet();
@@ -392,8 +472,11 @@ async function boot() {
     else if (c === 'color') { app.ui.color = v; app.render(); }
     else if (c === 'objects') { app.ui.objects = app.ui.objects === false; app.render(); }
     else if (c === 'view') app.setView(v);
-    else if (c === 'edge') { app.ui.elevEdge = +v; app.rulerPending = null; app.render(); }
-    else if (c === 'wall') { app.ui.elevWall = v; app.rulerPending = null; app.render(); }
+    else if (c === 'edge') { app.ui.elevEdge = +v; if (app.mdraft && app.mdraft.view === 'elev') app.mdraft = null; app.render(); }
+    else if (c === 'wall') { app.ui.elevWall = v; if (app.mdraft && app.mdraft.view === 'elev') app.mdraft = null; app.render(); }
+    else if (c === 'draft-undo') app.undoPoint();
+    else if (c === 'draft-finish') app.finishDraft();
+    else if (c === 'draft-cancel') app.cancelDraft();
     else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
     else if (c === 'tool-off') app.setTool(null);
     else if (c === 'd3') { app.ui.d3[v] = !app.ui.d3[v]; app.render(); }
@@ -405,6 +488,7 @@ async function boot() {
   $('#btnProgress').addEventListener('click', () => openVerifyList(app));
   $('#btnAdd').addEventListener('click', () => openAddItem(app));
   $('#btnRuler').addEventListener('click', () => app.setTool('ruler'));
+  $('#btnSpan').addEventListener('click', () => app.setTool('span'));
   $('#btnUndo').addEventListener('click', () => app.doUndo());
   $('#btnRedo').addEventListener('click', () => app.doRedo());
   $('#btnFit').addEventListener('click', () => {
@@ -417,8 +501,10 @@ async function boot() {
     if (e.target.closest && e.target.closest('input,textarea,select')) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.doRedo(); else app.doUndo(); }
-    else if (e.key === 'Escape') { if (app.rulerPending) { app.rulerPending = null; app.render(); } else if (app.tool) app.setTool(null); else if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
+    else if (e.key === 'Escape') { if (app.mdraft) app.cancelDraft(); else if (app.tool) app.setTool(null); else if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
+    else if (e.key === 'Enter' && app.mdraft) app.finishDraft();
     else if (e.key === 'r' && !mod) app.setTool('ruler');
+    else if (e.key === 'c' && !mod) app.setTool('span');
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ru:')) app.deleteRuler(app.sel);
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ob:')) {
       const o = m.getItem(app.p, app.sel);

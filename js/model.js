@@ -348,7 +348,20 @@ export function migrate(p) {
   if (p.settings.showRulers == null) p.settings.showRulers = true;
   const d = p.house && p.house.dims;
   if (d) for (const c of ['A', 'B', 'C', 'D']) if (!d['sq' + c]) d['sq' + c] = dim(120);
+  for (const r of p.rulers) { if (!r.pts) { r.pts = [r.a, r.b].filter(Boolean); delete r.a; delete r.b; } }
   return p;
+}
+
+// Shift one dimension's current value (measured or plan) and let rooms and items follow.
+// Used to find which measurements a calculation depends on. Ignores locks.
+export function nudgeDim(p, ref, key, delta) {
+  return followRooms(p, () => {
+    const it = getItem(p, ref);
+    if (!it || !it.dims || !it.dims[key]) return;
+    const d = it.dims[key];
+    if (d.val != null) d.val += delta; else d.plan += delta;
+    if (it.kind === 'object') applyObjDim(p, it, key);
+  });
 }
 
 /* ---------------- mutations ---------------- */
@@ -364,6 +377,16 @@ export function followRooms(p, fn) {
     const dx = a1[0] - a0[0], dy = a1[1] - a0[1];
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) continue;
     for (const o of p.objects) if (o.room === r.id) { o.x += dx; o.y += dy; syncObjDims(p, o); }
+  }
+  // Built-ins with a measured distance to the room's wall faces stay that far from them.
+  for (const o of p.objects) {
+    if (!o.track || !o.dims || !o.room) continue;
+    const mL = isMeasured(o.dims.offL), mB = isMeasured(o.dims.offB);
+    if (!mL && !mB) continue;
+    const rb = objRoomBox(p, o), bb = objBox(o);
+    if (mL) o.x += rb[0] + o.dims.offL.val - bb[0];
+    if (mB) o.y += rb[1] + o.dims.offB.val - bb[1];
+    syncObjDims(p, o);
   }
   return res;
 }

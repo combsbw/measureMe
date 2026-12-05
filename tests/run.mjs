@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { parseLength, fmtFtIn, fmtDim, toEntry, fmtSigned } from '../js/measure.js';
 import * as m from '../js/model.js';
 import { applyUpdate, validateUpdate } from '../js/updates.js';
-import { planPoint, snapPlan, rulerEnds, elevFrame, refreshRulerCache } from '../js/ruler.js';
+import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler } from '../js/ruler.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -142,7 +142,7 @@ t('ruler snaps to an item corner and follows the item', () => {
   const corner = planPoint(app.scene, { ob: isl.id, fu: -0.5, fv: -0.5 });
   const res = snapPlan(app, [corner[0] + 1, corner[1] + 1], 3, null);
   assert.equal(res.an.ob, isl.id); assert.equal(res.an.fu, -0.5); assert.equal(res.an.fv, -0.5);
-  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, a: res.an, b: { x: corner[0], y: corner[1] - 40 } });
+  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, pts: [res.an, { x: corner[0], y: corner[1] - 40 }] });
   assert.ok(Math.abs(rulerEnds(app, p.rulers[0]).len - 40) < 1e-9);
   isl.y += 10;
   app = appOf(p);
@@ -154,18 +154,18 @@ t('ruler end snaps perpendicular to a wall', () => {
   const liv = app.scene.rooms.find((r) => r.item.id === 'liv').g;
   const from = [300, 300];
   const yFront = liv.bbox[3];
-  const res = snapPlan(app, [303, yFront - 1], 3, from);
+  const res = snapPlan(app, [303, yFront - 1], 3, { pt: from });
   assert.equal(res.kind, 'perp');
   assert.ok(Math.abs(res.pt[0] - 300) < 1e-6 && Math.abs(res.pt[1] - yFront) < 1e-6);
 });
 t('ruler keeps its last spot if its item is deleted', () => {
   const p = seed();
   const isl = p.objects.find((o) => o.name === 'Kitchen island');
-  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, a: { ob: isl.id, fu: 0, fv: 0 }, b: { x: 0, y: 0 } });
+  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ ob: isl.id, fu: 0, fv: 0 }, { x: 0, y: 0 }] });
   refreshRulerCache(p, m.derive(p));
   const before = [isl.x, isl.y];
   p.objects = p.objects.filter((o) => o !== isl);
-  const pt = planPoint(m.derive(p), p.rulers[0].a);
+  const pt = planPoint(m.derive(p), p.rulers[0].pts[0]);
   assert.deepEqual(pt, before);
 });
 t('elevation ruler frame maps along-wall distance both ways', () => {
@@ -175,6 +175,105 @@ t('elevation ruler frame maps along-wall distance both ways', () => {
   assert.equal(F.X(0), sc.M.L); assert.equal(F.T(F.X(100)), 100);
   const R = elevFrame(sc, { room: 'liv', edge: 0 });
   assert.equal(R.T(R.X(12)), 12);
+});
+
+t('migrate turns old two-end rulers into point lists', () => {
+  const p = seed();
+  p.rulers = [{ id: 'old', kind: 'ruler', view: 'plan', a: { x: 0, y: 0 }, b: { x: 10, y: 0 } }];
+  m.migrate(p);
+  assert.equal(p.rulers[0].pts.length, 2); assert.equal(p.rulers[0].a, undefined);
+});
+t('span adds its legs', () => {
+  const p = seed();
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 40 }] };
+  p.rulers.push(r);
+  const E = rulerEnds(appOf(p), r);
+  assert.equal(E.legs.length, 2); assert.equal(E.total, 70); assert.equal(E.straight, 50);
+});
+t('calculation lists what to measure and turns verified when measured', () => {
+  const p = seed();
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'D' }, { op: 'F7', s: 's', q: 'out' }] };
+  p.rulers.push(r);
+  let A = analyzeRuler(p, r);
+  assert.equal(A.basis, 'estimate');
+  assert.deepEqual(A.needs.map((n) => n.ref + '|' + n.key), ['op:F7|fromA']);
+  assert.equal(A.needs[0].altKey, 'fromB');
+  m.setMeasure(p, 'op:F7', 'fromA', 400.5);
+  A = analyzeRuler(p, r);
+  assert.equal(A.basis, 'verified'); assert.equal(A.total, 400.5);
+});
+t('measuring from the other corner also satisfies it', () => {
+  const p = seed();
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'D' }, { op: 'F7', s: 's', q: 'out' }] };
+  p.rulers.push(r);
+  m.setMeasure(p, 'op:F7', 'fromB', 450); m.setMeasure(p, 'op:F7', 'width', 37);
+  const A = analyzeRuler(p, r);
+  assert.deepEqual(A.needs.map((n) => n.ref + '|' + n.key), ['house|front']);
+});
+t('a loose point makes it a sketch and is flagged', () => {
+  const p = seed();
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'A' }, { x: 100, y: 100 }, { hc: 'B' }] };
+  p.rulers.push(r);
+  const A = analyzeRuler(p, r);
+  assert.equal(A.basis, 'sketch'); assert.deepEqual(A.loose, [1]); assert.deepEqual(A.legState, ['sketch', 'sketch']);
+});
+t('multi-leg span through a room depends on its walls', () => {
+  const p = seed();
+  const liv = p.rooms.find((x) => x.id === 'liv');
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [{ rm: 'liv', e: 0, f: 0 }, { rm: 'liv', e: 1, f: 0 }, { rm: 'liv', e: 2, f: 0 }] };
+  p.rulers.push(r);
+  const A = analyzeRuler(p, r);
+  const keys = A.needs.filter((n) => n.ref === 'rm:liv').map((n) => n.key);
+  assert.ok(keys.includes('e0') && keys.includes('e1'), 'needs both walls, got ' + keys);
+  assert.equal(Math.round(A.total * 16) / 16, m.val(liv.dims.e0) + m.val(liv.dims.e1));
+});
+t('square-to-wall point stays square when the wall moves', () => {
+  const p = seed();
+  const app = appOf(p);
+  const g = app.scene.rooms.find((x) => x.item.id === 'liv').g;
+  const from = { pt: [g.bbox[0] + 40, g.bbox[1] + 50], an: { x: g.bbox[0] + 40, y: g.bbox[1] + 50 } };
+  const res = snapPlan(app, [g.bbox[0] + 43, g.bbox[3] - 1], 3, from);
+  assert.equal(res.kind, 'perp'); assert.ok(res.an.perp);
+  const r = { id: 's1', kind: 'ruler', view: 'plan', ctx: null, pts: [from.an, res.an] };
+  const before = rulerPts(m.derive(p), r);
+  assert.ok(Math.abs(before[1][0] - before[0][0]) < 1e-6);
+});
+t('elevation point keeps per-axis ties (sill height)', () => {
+  const p = seed();
+  const app = appOf(p);
+  const ctx = { wall: 'front' };
+  const F = elevFrame(app.scene, ctx);
+  const o = app.scene.openings.find((x) => x.item.id === 'F1' || (x.wall === 'front' && x.item.type === 'window'));
+  const X = F.X((o.s + o.e) / 2);
+  const a = snapElev(app, ctx, [X, 1], 3, null);
+  assert.equal(a.an.za.k, 'floor');
+  const b = snapElev(app, ctx, [X + 0.5, o.z0 - 1], 3, { pt: a.pt, an: a.an });
+  assert.equal(b.an.za.k, 'hole'); assert.equal(b.an.za.side, 'b');
+  const r = { id: 'e1', kind: 'ruler', view: 'elev', ctx, pts: [a.an, b.an] };
+  p.rulers.push(r);
+  const A = analyzeRuler(p, r);
+  assert.ok(A.needs.some((n) => n.ref === o.ref && n.key === 'sill'), 'sill should be needed');
+  assert.equal(A.loose.length, 0);
+});
+t('built-in keeps its measured gap when the room wall moves', () => {
+  const p = seed();
+  const o = p.objects.find((x) => x.name === 'Kitchen island');
+  m.setMeasure(p, 'ob:' + o.id, 'offL', 50);
+  const kit = p.rooms.find((r) => r.id === 'kit');
+  const rb = () => m.roomGeom(p, kit).bbox;
+  m.setMeasure(p, 'house', 'back', 908); m.setMeasure(p, 'house', 'front', 908);
+  assert.ok(Math.abs(m.objBox(o)[0] - rb()[0] - 50) < 1e-9);
+});
+t('update adds a span ruler from points', () => {
+  const p = seed();
+  const upd = { schema: 'measureme-update/1', id: 'u-r', title: 't', ops: [
+    { op: 'add', collection: 'rulers', item: { id: 'sp1', name: 'Path', pts: [{ hc: 'A' }, { hc: 'B' }, { hc: 'C' }] } },
+    { op: 'add', collection: 'rulers', item: { id: 'old1', a: { hc: 'A' }, b: { hc: 'D' } } },
+  ] };
+  const res = applyUpdate(p, upd);
+  assert.equal(res.skipped.length, 0);
+  assert.equal(p.rulers.find((r) => r.id === 'sp1').pts.length, 3);
+  assert.equal(p.rulers.find((r) => r.id === 'old1').pts.length, 2);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -1,20 +1,29 @@
-// Rulers: measure anything on the plan (any angle) or on an elevation (heights and diagonals).
-// Ends can attach to items, room walls and corners, so a ruler keeps measuring as things move.
-// Pure geometry here plus SVG markup. No DOM access.
+// Rulers and span calculations.
+// A ruler is a list of points (2 = simple ruler, 3+ = multi-leg span). Each point can attach to
+// something real (a wall, corner, window edge, door jamb, item) so it follows changes.
+// analyzeRuler() works out which measurements the result depends on, by nudging each related
+// dimension and watching the result, and reports what still has to be measured.
 import * as m from './model.js';
 import { fmtDim } from './measure.js';
 
-export function ensureRulers(p) {
-  p.rulers = p.rulers || [];
-  p.settings = p.settings || {};
-  if (p.settings.showRulers == null) p.settings.showRulers = true;
-  return p;
-}
 export const newRulerId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+export function ensureRulers(p) { return m.migrate(p); }
 
-/* ---------- plan anchors ---------- */
-// {x,y} free point · {ob, fu, fv} fraction of an item's width/depth from its center · {rm, e, f} fraction along a room wall
+/* ======================= plan anchors =======================
+   {x,y} free · {hc} house corner · {hw, f} outside face of a wall · {op, s, q} window or door edge
+   {ft, s} interior door jamb · {rm, e, f} point on a room wall · {ob, fu, fv} point on an item */
 export function planPoint(sc, an, drag) {
+  const M = sc.M;
+  if (an.hc) return M.corner(an.hc);
+  if (an.hw) return m.wallPoint(M, an.hw, an.f * (an.hw === 'back' || an.hw === 'front' ? M.L : M.D));
+  if (an.op) {
+    const o = sc.openings.find((x) => x.item.id === an.op);
+    if (o) return m.wallOutPoint(M, o.wall, an.s === 'e' ? o.e : o.s, an.q === 'in' ? -M.ext : 0);
+  }
+  if (an.ft) {
+    const f = sc.features.find((x) => x.item.id === an.ft);
+    if (f) return (an.s === 'e' ? f.b : f.a).slice();
+  }
   if (an.ob) {
     const so = sc.objects.find((o) => o.item.id === an.ob);
     if (so) {
@@ -31,63 +40,136 @@ export function planPoint(sc, an, drag) {
   }
   return [an.x || 0, an.y || 0];
 }
+export const isAttached = (an) => !!(an.ob || an.rm || an.op || an.ft || an.hc || an.hw || an.ta || an.za);
 export function describeAnchor(p, an) {
-  if (an.ob) { const o = p.objects.find((x) => x.id === an.ob); if (o) return an.lbl || o.name; }
-  if (an.rm) { const r = p.rooms.find((x) => x.id === an.rm); if (r) return an.lbl || `${r.name}, wall ${an.e + 1}`; }
-  return an.lbl || 'Free point';
+  if (an.lbl) return an.lbl;
+  if (an.hc) return 'Corner ' + an.hc;
+  if (an.op) { const o = p.openings.find((x) => x.id === an.op); return o ? o.name + ' edge' : 'Opening edge'; }
+  if (an.ft) { const f = m.getItem(p, 'ft:' + an.ft); return f ? f.name + ' jamb' : 'Door jamb'; }
+  if (an.ob) { const o = p.objects.find((x) => x.id === an.ob); return o ? o.name : 'Item'; }
+  if (an.rm) { const r = p.rooms.find((x) => x.id === an.rm); return r ? `${r.name}, wall ${an.e + 1}` : 'Room wall'; }
+  return 'Loose point';
 }
-export const isAttached = (an) => !!(an.ob || an.rm);
 
-/* ---------- elevation context ---------- */
-// Elevation rulers store {t, z}: distance along the wall from its start corner, and height above the floor.
+/* ======================= elevation anchors =======================
+   {t, z} plus optional per-axis attachments: ta (along the wall) and za (height).
+   ta: {k:'start'|'end'} · {k:'hole', ref, side:'s'|'e'} · {k:'obj', ob, side:'min'|'max'}
+   za: {k:'floor'|'ceil'|'grade'|'eave'} · {k:'hole', ref, side:'b'|'t'} · {k:'obj', ob, side:'b'|'t'} */
 export function elevFrame(sc, ctx) {
   if (!ctx) return null;
+  const M = sc.M;
   if (ctx.room != null) {
     const r = sc.rooms.find((x) => x.item.id === ctx.room);
     const e = r && r.g.edges[ctx.edge];
     if (!e) return null;
     const rv = [e.n[1], -e.n[0]];
     const flip = e.u[0] * rv[0] + e.u[1] * rv[1] < 0;
-    return { len: e.len, X: (t) => (flip ? e.len - t : t), T: (X) => (flip ? e.len - X : X), e, room: r };
+    return {
+      ctx, len: e.len, e, room: r, M, H: m.val(r.item.dims.h),
+      X: (t) => (flip ? e.len - t : t), T: (X) => (flip ? e.len - X : X),
+      holes: () => m.holesOnEdge(sc, e, M.ext),
+      objExt: (id) => {
+        const so = sc.objects.find((o) => o.item.id === id);
+        if (!so) return null;
+        const ts = so.corners.map((c) => (c[0] - e.a[0]) * e.u[0] + (c[1] - e.a[1]) * e.u[1]);
+        return { t0: Math.min(...ts), t1: Math.max(...ts), z0: so.item.z || 0, z1: (so.item.z || 0) + so.item.h };
+      },
+    };
   }
   const w = ctx.wall;
-  const len = w === 'back' || w === 'front' ? sc.M.L : sc.M.D;
+  const len = w === 'back' || w === 'front' ? M.L : M.D;
   const flip = w === 'back' || w === 'right';
-  return { len, X: (t) => (flip ? len - t : t), T: (X) => (flip ? len - X : X), wall: w };
+  return {
+    ctx, len, M, wall: w,
+    X: (t) => (flip ? len - t : t), T: (X) => (flip ? len - X : X),
+    holes: () => sc.openings.filter((o) => o.wall === w).map((o) => ({ t0: o.s, t1: o.e, z0: o.z0, z1: o.z1, ref: o.ref, kind: o.item.type })),
+    objExt: () => null,
+  };
+}
+export function elevPoint(F, an) {
+  let t = an.t || 0, z = an.z || 0;
+  const ta = an.ta, za = an.za;
+  if (ta) {
+    if (ta.k === 'start') t = 0;
+    else if (ta.k === 'end') t = F.len;
+    else if (ta.k === 'hole') { const h = F.holes().find((x) => x.ref === ta.ref); if (h) t = ta.side === 'e' ? h.t1 : h.t0; }
+    else if (ta.k === 'obj') { const x = F.objExt(ta.ob); if (x) t = ta.side === 'max' ? x.t1 : x.t0; }
+  }
+  if (za) {
+    if (za.k === 'floor') z = 0;
+    else if (za.k === 'ceil') z = F.H != null ? F.H : z;
+    else if (za.k === 'grade') z = -F.M.floorH;
+    else if (za.k === 'eave') z = F.M.wallH;
+    else if (za.k === 'hole') { const h = F.holes().find((x) => x.ref === za.ref); if (h) z = za.side === 't' ? h.z1 : h.z0; }
+    else if (za.k === 'obj') { const x = F.objExt(za.ob); if (x) z = za.side === 't' ? x.z1 : x.z0; }
+  }
+  return [t, z];
 }
 export const sameCtx = (a, b) => !!a && !!b && (a.room != null ? a.room === b.room && a.edge === b.edge : a.wall === b.wall && b.room == null);
 
-/* ---------- measurement of a ruler ---------- */
-export function rulerEnds(app, r) {
-  const sc = app.scene;
-  if (r.view === 'plan') {
-    const a = planPoint(sc, r.a, app.dragTemp), b = planPoint(sc, r.b, app.dragTemp);
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    return { a, b, dx, dy, len: Math.hypot(dx, dy), ang: (Math.atan2(dy, dx) * 180) / Math.PI };
+/* ======================= geometry of a ruler ======================= */
+// Points in native coordinates: plan [x, y]; elevation [t, z].
+// The wall or edge line a point sits on (used to keep "square to the wall" points square).
+function anchorLine(sc, an, drag) {
+  if (an.rm) { const r = sc.rooms.find((x) => x.item.id === an.rm); const e = r && r.g.edges[an.e]; return e ? [e.a, e.b] : null; }
+  if (an.hw) { const W = m.WALLS[an.hw]; return [sc.M.corner(W.a), sc.M.corner(W.b)]; }
+  if (an.ob) {
+    const eu = Math.abs(Math.abs(an.fu) - 0.5) < 1e-6, ev = Math.abs(Math.abs(an.fv) - 0.5) < 1e-6;
+    if (eu && !ev) return [planPoint(sc, { ob: an.ob, fu: an.fu, fv: -0.5 }, drag), planPoint(sc, { ob: an.ob, fu: an.fu, fv: 0.5 }, drag)];
+    if (ev && !eu) return [planPoint(sc, { ob: an.ob, fu: -0.5, fv: an.fv }, drag), planPoint(sc, { ob: an.ob, fu: 0.5, fv: an.fv }, drag)];
   }
-  const dt = r.b.t - r.a.t, dz = r.b.z - r.a.z;
-  return { a: [r.a.t, r.a.z], b: [r.b.t, r.b.z], dx: dt, dy: dz, len: Math.hypot(dt, dz), ang: (Math.atan2(dz, Math.abs(dt)) * 180) / Math.PI };
+  return null;
+}
+export function rulerPts(sc, r, drag) {
+  if (r.view === 'plan') {
+    const out = [];
+    r.pts.forEach((an, i) => {
+      let q = planPoint(sc, an, drag);
+      if (an.perp && i > 0) {
+        const L = anchorLine(sc, an, drag);
+        if (L) { const f = footOnLine(out[i - 1], L[0], L[1]); if (f.t >= -0.02 && f.t <= 1.02) q = f.q; }
+      }
+      out.push(q);
+    });
+    return out;
+  }
+  const F = elevFrame(sc, r.ctx);
+  return F ? r.pts.map((an) => elevPoint(F, an)) : r.pts.map((an) => [an.t || 0, an.z || 0]);
+}
+export function legsOf(pts) {
+  const legs = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1];
+    legs.push({ a, b, dx, dy, len: Math.hypot(dx, dy) });
+  }
+  return legs;
+}
+export function rulerEnds(app, r) {
+  const pts = rulerPts(app.scene, r, app.dragTemp);
+  const legs = legsOf(pts);
+  const a = pts[0], b = pts[pts.length - 1];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const total = legs.reduce((s, l) => s + l.len, 0);
+  const ang = r.view === 'plan' ? (Math.atan2(dy, dx) * 180) / Math.PI : (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI;
+  return { pts, legs, a, b, dx, dy, len: total, total, straight: Math.hypot(dx, dy), ang };
 }
 export function rulerWhere(p, r) {
   if (r.view === 'plan') return 'Plan';
   if (r.ctx && r.ctx.room != null) { const rm = p.rooms.find((x) => x.id === r.ctx.room); return `${rm ? rm.name : 'Room'}, wall ${r.ctx.edge + 1}`; }
-  return { front: 'Front', back: 'Back', left: 'Left end', right: 'Right end' }[r.ctx && r.ctx.wall] + ' elevation';
+  return ({ front: 'Front', back: 'Back', left: 'Left end', right: 'Right end' }[r.ctx && r.ctx.wall] || '') + ' elevation';
 }
-
-// Remember where attached ends are, so a ruler survives if its item is deleted.
 export function refreshRulerCache(p, sc) {
   for (const r of p.rulers || []) {
-    if (r.view !== 'plan') continue;
-    for (const an of [r.a, r.b]) if (isAttached(an)) { const pt = planPoint(sc, an); an.x = pt[0]; an.y = pt[1]; }
+    if (r.view !== 'plan' || !r.pts) continue;
+    for (const an of r.pts) if (isAttached(an)) { const pt = planPoint(sc, an); an.x = pt[0]; an.y = pt[1]; }
   }
 }
 
-/* ---------- snapping ---------- */
+/* ======================= snapping ======================= */
 function nearestOnSeg(pt, a, b) {
   const d = [b[0] - a[0], b[1] - a[1]];
   const L2 = d[0] * d[0] + d[1] * d[1] || 1;
-  let t = ((pt[0] - a[0]) * d[0] + (pt[1] - a[1]) * d[1]) / L2;
-  t = Math.max(0, Math.min(1, t));
+  const t = Math.max(0, Math.min(1, ((pt[0] - a[0]) * d[0] + (pt[1] - a[1]) * d[1]) / L2));
   return { t, q: [a[0] + d[0] * t, a[1] + d[1] * t] };
 }
 function footOnLine(from, a, b) {
@@ -96,7 +178,6 @@ function footOnLine(from, a, b) {
   const t = ((from[0] - a[0]) * d[0] + (from[1] - a[1]) * d[1]) / L2;
   return { t, q: [a[0] + d[0] * t, a[1] + d[1] * t] };
 }
-// points: [{pt, an, lbl}], lines: [{a, b, an(t), lbl}]
 export function snapGeneric(pt, from, tol, points, lines, free) {
   let best = null;
   for (const c of points) {
@@ -105,17 +186,19 @@ export function snapGeneric(pt, from, tol, points, lines, free) {
   }
   if (best) return best;
   for (const L of lines) {
+    const n = nearestOnSeg(pt, L.a, L.b);
+    const d = m.dist(n.q, pt);
+    if (d > tol) continue;
+    // near the line: prefer the spot square to it from the previous point when that is close by
     if (from) {
       const f = footOnLine(from, L.a, L.b);
-      if (f.t >= -0.001 && f.t <= 1.001 && m.dist(f.q, pt) <= tol * 2.5 && m.dist(f.q, from) > 0.5) {
-        const d = m.dist(f.q, pt) * 0.5;
-        if (!best || d < best.d) best = { d, pt: f.q, an: L.an(Math.max(0, Math.min(1, f.t))), lbl: '⊥ ' + L.lbl, kind: 'perp' };
+      if (f.t >= -0.001 && f.t <= 1.001 && m.dist(f.q, pt) <= tol * 2 && m.dist(f.q, from) > 0.5) {
+        const dp = d * 0.5;
+        if (!best || dp < best.d) best = { d: dp, pt: f.q, an: L.an(Math.max(0, Math.min(1, f.t))), lbl: '⊥ ' + L.lbl, kind: 'perp', line: L };
         continue;
       }
     }
-    const n = nearestOnSeg(pt, L.a, L.b);
-    const d = m.dist(n.q, pt);
-    if (d <= tol && (!best || d < best.d)) best = { d, pt: n.q, an: L.an(n.t), lbl: L.lbl, kind: 'line' };
+    if (!best || d < best.d) best = { d, pt: n.q, an: L.an(n.t), lbl: L.lbl, kind: 'line', line: L };
   }
   if (best) return best;
   let q = pt.slice(), lbl = '', kind = 'free';
@@ -128,11 +211,11 @@ export function snapGeneric(pt, from, tol, points, lines, free) {
   return { d: 0, pt: q, an: free(q), lbl, kind };
 }
 
-export function snapPlan(app, pt, tol, from) {
-  const sc = app.scene, p = app.p;
+export function snapPlan(app, pt, tol, fromRes) {
+  const sc = app.scene, M = sc.M;
+  const from = fromRes ? fromRes.pt : null;
   const points = [], lines = [];
-  const objOn = app.ui.objects !== false;
-  if (objOn) {
+  if (app.ui.objects !== false) {
     for (const so of sc.objects) {
       const o = so.item;
       const at = (fu, fv) => planPoint(sc, { ob: o.id, fu, fv });
@@ -155,61 +238,313 @@ export function snapPlan(app, pt, tol, from) {
     }
   }
   for (const f of sc.features) {
-    const e = f.edge;
-    for (const [q, s] of [[f.a, f.s], [f.b, f.e]]) points.push({ pt: q, an: { rm: f.room.id, e: e.i, f: s / e.len, lbl: `${f.item.name} jamb` }, lbl: `${f.item.name} jamb` });
+    points.push({ pt: f.a, an: { ft: f.item.id, s: 's', lbl: `${f.item.name} jamb` }, lbl: `${f.item.name} jamb` });
+    points.push({ pt: f.b, an: { ft: f.item.id, s: 'e', lbl: `${f.item.name} jamb` }, lbl: `${f.item.name} jamb` });
   }
-  const M = sc.M;
   for (const o of sc.openings) {
-    for (const s of [o.s, o.e]) {
-      for (const q of [0, -M.ext]) { const pt2 = m.wallOutPoint(M, o.wall, s, q); points.push({ pt: pt2, an: { x: pt2[0], y: pt2[1], lbl: `${o.item.name} edge` }, lbl: `${o.item.name} edge` }); }
+    for (const [s, sv] of [['s', o.s], ['e', o.e]]) {
+      for (const [q, qv] of [['out', 0], ['in', -M.ext]]) {
+        const lbl = `${o.item.name} edge, ${q === 'out' ? 'outside' : 'inside'}`;
+        points.push({ pt: m.wallOutPoint(M, o.wall, sv, qv), an: { op: o.item.id, s, q, lbl }, lbl });
+      }
     }
   }
-  const HC = { A: [0, 0], B: [M.L, 0], C: [M.L, M.D], D: [0, M.D] };
-  for (const [k, q] of Object.entries(HC)) points.push({ pt: q, an: { x: q[0], y: q[1], lbl: `Corner ${k}` }, lbl: `Corner ${k}` });
-  for (const [k1, k2] of [['A', 'B'], ['B', 'C'], ['D', 'C'], ['A', 'D']]) {
-    const a = HC[k1], b = HC[k2];
-    lines.push({ a, b, lbl: `Outside wall ${k1}–${k2}`, an: (t) => { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; return { x: q[0], y: q[1], lbl: `Outside wall ${k1}–${k2}` }; } });
+  for (const k of ['A', 'B', 'C', 'D']) points.push({ pt: M.corner(k), an: { hc: k, lbl: `Corner ${k}` }, lbl: `Corner ${k}` });
+  for (const w of m.WALL_ORDER) {
+    const W = m.WALLS[w], a = M.corner(W.a), b = M.corner(W.b);
+    lines.push({ a, b, lbl: `Outside of ${W.name.toLowerCase()}`, an: (t) => ({ hw: w, f: t, lbl: `Outside of ${W.name.toLowerCase()}` }) });
   }
-  void p;
   const res = snapGeneric(pt, from, tol, points, lines, (q) => ({ x: q[0], y: q[1] }));
   res.an = Object.assign({}, res.an, { x: res.pt[0], y: res.pt[1] });
+  if (res.kind === 'axis') res.an.lbl = res.lbl;
+  if (res.kind === 'perp') { res.an.perp = true; res.an.lbl = res.lbl; }
   return res;
 }
 
-/* ---------- SVG markup ---------- */
+// Snap targets on the current elevation, in (X, z) with per-axis attachments.
+export function elevTargets(app, ctx) {
+  const sc = app.scene, p = app.p;
+  const F = elevFrame(sc, ctx);
+  const points = [], lines = [];
+  if (!F) return { F, points, lines };
+  const P = (X, z, ta, za, lbl) => points.push({ pt: [X, z], an: { ta, za }, lbl });
+  const H = (X0, X1, z, za, lbl) => lines.push({ a: [X0, z], b: [X1, z], axis: 'h', lbl, an: () => ({ za }) });
+  const V = (X, z0, z1, ta, lbl) => lines.push({ a: [X, z0], b: [X, z1], axis: 'v', lbl, an: () => ({ ta }) });
+  const rect = (t0, t1, z0, z1, taS, taE, zaB, zaT, name) => {
+    const x0 = F.X(t0), x1 = F.X(t1);
+    P(x0, z0, taS, zaB, name + ' corner'); P(x1, z0, taE, zaB, name + ' corner'); P(x0, z1, taS, zaT, name + ' corner'); P(x1, z1, taE, zaT, name + ' corner');
+    H(Math.min(x0, x1), Math.max(x0, x1), z0, zaB, name + ' bottom'); H(Math.min(x0, x1), Math.max(x0, x1), z1, zaT, name + ' top');
+    V(x0, z0, z1, taS, name + ' side'); V(x1, z0, z1, taE, name + ' side');
+  };
+  const S = { k: 'start' }, E = { k: 'end' };
+  if (ctx.wall) {
+    const M = F.M, fh = M.floorH, wh = M.wallH, len = F.len;
+    const zs = [[-fh, { k: 'grade' }, 'Grade'], [0, { k: 'floor' }, 'Floor line'], [wh, { k: 'eave' }, 'Eave']];
+    for (const [ta, nm] of [[S, 'start'], [E, 'end']]) { const X = F.X(ta === S ? 0 : len); for (const [z, za, zl] of zs) P(X, z, ta, za, `${zl} at corner`); V(X, -fh, wh, ta, `House corner (${nm})`); }
+    for (const [z, za, zl] of zs) H(z === -fh ? -200 : 0, z === -fh ? len + 200 : len, z, za, zl);
+  } else {
+    const len = F.len, Hh = F.H;
+    for (const ta of [S, E]) { const X = F.X(ta === S ? 0 : len); P(X, 0, ta, { k: 'floor' }, 'Floor at corner'); P(X, Hh, ta, { k: 'ceil' }, 'Ceiling at corner'); V(X, 0, Hh, ta, 'Room corner'); }
+    H(0, len, 0, { k: 'floor' }, 'Floor'); H(0, len, Hh, { k: 'ceil' }, 'Ceiling');
+  }
+  for (const ho of F.holes()) {
+    const it = m.getItem(p, ho.ref);
+    const nm = it ? it.name : 'Opening';
+    rect(ho.t0, ho.t1, ho.z0, ho.z1, { k: 'hole', ref: ho.ref, side: 's' }, { k: 'hole', ref: ho.ref, side: 'e' },
+      ho.z0 > 0.01 ? { k: 'hole', ref: ho.ref, side: 'b' } : { k: 'floor' }, { k: 'hole', ref: ho.ref, side: 't' }, nm);
+  }
+  if (ctx.room != null) {
+    const e = F.e;
+    for (const so of sc.objects) {
+      const ds = so.corners.map((c) => (c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
+      if (Math.max(...ds) < -1 || Math.min(...ds) > 60) continue;
+      const x = F.objExt(so.item.id);
+      if (!x || x.t1 < 0 || x.t0 > F.len) continue;
+      const o = so.item;
+      rect(x.t0, x.t1, x.z0, x.z1, { k: 'obj', ob: o.id, side: 'min' }, { k: 'obj', ob: o.id, side: 'max' },
+        x.z0 > 0.01 ? { k: 'obj', ob: o.id, side: 'b' } : { k: 'floor' }, { k: 'obj', ob: o.id, side: 't' }, o.name);
+    }
+  }
+  return { F, points, lines };
+}
+// pt is [X, z]. fromRes is the previous point's snap result (with .pt [X,z] and .an).
+export function snapElev(app, ctx, pt, tol, fromRes) {
+  const T = elevTargets(app, ctx);
+  const res = snapGeneric(pt, fromRes ? fromRes.pt : null, tol, T.points, T.lines, () => ({}));
+  const an = Object.assign({}, res.an || {});
+  if (fromRes && fromRes.an) {
+    if (res.kind === 'perp') { if (res.line.axis === 'h') an.ta = fromRes.an.ta; else an.za = fromRes.an.za; }
+    if (res.kind === 'axis') { if (res.lbl === 'Level') an.za = fromRes.an.za; else an.ta = fromRes.an.ta; }
+  }
+  const t = T.F ? T.F.T(res.pt[0]) : res.pt[0];
+  return { pt: res.pt, kind: res.kind, lbl: res.lbl, ctx, an: { t, z: res.pt[1], ta: an.ta || null, za: an.za || null, lbl: res.lbl || '' } };
+}
+
+/* ======================= shared tool gestures =======================
+   ad (adapter from the view): { view, ctx(), toPt(world), toDisp(pt), snap(pt, fromRes), s } */
+function draftOf(app, ad) {
+  const d = app.mdraft;
+  if (d && d.view === ad.view && (ad.view === 'plan' || sameCtx(d.ctx, ad.ctx()))) return d;
+  return null;
+}
+function resOfPoint(app, ad, r, i) {
+  if (r.view === 'plan') return { pt: planPoint(app.scene, r.pts[i]), an: r.pts[i] };
+  const F = elevFrame(app.scene, r.ctx);
+  const q = elevPoint(F, r.pts[i]);
+  return { pt: [F.X(q[0]), q[1]], an: r.pts[i] };
+}
+export function toolDown(app, ad, target, w) {
+  const hd = target.closest && target.closest('[data-handle]');
+  if (hd && app.sel && app.sel.startsWith('ru:')) {
+    const r = m.getItem(app.p, app.sel);
+    if (r && r.view === ad.view) { app.rulerEdit = { id: r.id, i: +hd.getAttribute('data-handle'), res: null }; return true; }
+  }
+  if (app.tool !== 'ruler' && app.tool !== 'span') return false;
+  const d = draftOf(app, ad);
+  if (app.mdraft && !d) app.mdraft = null;
+  const last = d && d.pts.length ? d.pts[d.pts.length - 1] : null;
+  const pt = ad.toPt(w);
+  app.mstart = { raw: pt, res: ad.snap(pt, last), target, moved: false };
+  return true;
+}
+export function toolMove(app, ad, w) {
+  const pt = ad.toPt(w);
+  if (app.rulerEdit) {
+    const r = m.getItem(app.p, 'ru:' + app.rulerEdit.id);
+    const i = app.rulerEdit.i;
+    const nb = i > 0 ? i - 1 : r.pts.length > 1 ? 1 : null;
+    app.rulerEdit.res = ad.snap(pt, nb != null ? resOfPoint(app, ad, r, nb) : null);
+    return true;
+  }
+  const st = app.mstart;
+  if (!st) return false;
+  if (!st.moved && m.dist(pt, st.raw) * ad.s < 6) return false;
+  st.moved = true;
+  const d = draftOf(app, ad);
+  const from = d && d.pts.length ? d.pts[d.pts.length - 1] : st.res;
+  app.mpreview = { from, res: ad.snap(pt, from) };
+  return true;
+}
+export function toolUp(app, ad, cancel) {
+  if (app.rulerEdit) {
+    const ed = app.rulerEdit; app.rulerEdit = null;
+    if (ed.res && !cancel) app.commit('Move ruler point', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r.pts[ed.i] = ed.res.an; });
+    else app.render();
+    return;
+  }
+  const st = app.mstart; app.mstart = null;
+  const pv = app.mpreview; app.mpreview = null;
+  if (!st) return;
+  if (cancel) { app.render(); return; }
+  let d = draftOf(app, ad);
+  if (!st.moved) {
+    const rt = st.target.closest && st.target.closest('[data-ref^="ru:"]');
+    if (!d && rt && app.tool === 'ruler') { app.select(rt.getAttribute('data-ref'), { keepView: true }); return; }
+    const last = d && d.pts.length ? d.pts[d.pts.length - 1] : null;
+    if (last && m.dist(last.pt, st.raw) * ad.s < 14) {
+      if (app.tool === 'span' && d.pts.length >= 2) app.finishDraft();
+      else app.render();
+      return;
+    }
+  }
+  if (!d) { d = app.mdraft = { view: ad.view, ctx: ad.view === 'plan' ? null : ad.ctx(), pts: [] }; }
+  if (st.moved && pv) { if (!d.pts.length) d.pts.push(pv.from); d.pts.push(pv.res); }
+  else d.pts.push(st.res);
+  if (app.tool === 'ruler' && d.pts.length >= 2) { app.finishDraft(); return; }
+  app.render();
+}
+
+/* ======================= SVG ======================= */
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-// a, b in SVG coords. k = world units per screen px.
-export function rulerSvg(a, b, len, k, pal, o = {}) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-  const u = L > 1e-9 ? [dx / L, dy / L] : [1, 0], n = [-u[1], u[0]];
+function tag(c, txt, k, col, ink) {
+  const w = (txt.length * 6.9 + 14) * k, hh = 19 * k;
+  return `<g pointer-events="none"><rect x="${c[0] - w / 2}" y="${c[1] - hh / 2}" width="${w}" height="${hh}" rx="${4 * k}" fill="${col}" stroke="#15201A" stroke-opacity="0.6" stroke-width="${1 * k}"/>` +
+    `<text x="${c[0]}" y="${c[1] + 0.6 * k}" font-size="${12.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${ink}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700">${esc(txt)}</text></g>`;
+}
+// pts: display points. o: {id, sel, name, draft, flags: Set of point indexes to flag, legState: ['ok'|'est'|'sketch']}
+export function rulerSvg(pts, k, pal, o = {}) {
   const col = o.sel ? pal.sel : '#F2C230';
   const tick = 7 * k;
   let h = `<g ${o.id ? `data-ref="ru:${o.id}"` : 'pointer-events="none"'}>`;
-  h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="transparent" stroke-width="${22 * k}" stroke-linecap="round"/>`;
-  h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#15201A" stroke-opacity="0.55" stroke-width="${5 * k}" stroke-linecap="round" pointer-events="none"/>`;
-  h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col}" stroke-width="${2.6 * k}" stroke-linecap="round" ${o.draft ? `stroke-dasharray="${6 * k} ${4 * k}"` : ''} pointer-events="none"/>`;
-  for (const q of [a, b]) {
-    h += `<line x1="${q[0] - n[0] * tick}" y1="${q[1] - n[1] * tick}" x2="${q[0] + n[0] * tick}" y2="${q[1] + n[1] * tick}" stroke="#15201A" stroke-opacity="0.55" stroke-width="${4.5 * k}" pointer-events="none"/>`;
-    h += `<line x1="${q[0] - n[0] * tick}" y1="${q[1] - n[1] * tick}" x2="${q[0] + n[0] * tick}" y2="${q[1] + n[1] * tick}" stroke="${col}" stroke-width="${2.2 * k}" pointer-events="none"/>`;
-  }
-  if (!o.sel && !o.draft && L / k < 34) {
-    for (const q of [a, b]) h += `<circle cx="${q[0]}" cy="${q[1]}" r="${2.6 * k}" fill="#15201A" pointer-events="none"/>`;
+  const d = 'M' + pts.map((q) => `${q[0]} ${q[1]}`).join('L');
+  h += `<path d="${d}" fill="none" stroke="transparent" stroke-width="${22 * k}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  h += `<path d="${d}" fill="none" stroke="#15201A" stroke-opacity="0.55" stroke-width="${5 * k}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+  h += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${2.6 * k}" stroke-linecap="round" stroke-linejoin="round" ${o.draft ? `stroke-dasharray="${6 * k} ${4 * k}"` : ''} pointer-events="none"/>`;
+  const legs = legsOf(pts);
+  const total = legs.reduce((s, l) => s + l.len, 0);
+  const screenTotal = total / k;
+  if (!o.sel && !o.draft && screenTotal < 34) {
+    for (const q of pts) h += `<circle cx="${q[0]}" cy="${q[1]}" r="${2.6 * k}" fill="#15201A" pointer-events="none"/>`;
     return h + '</g>';
   }
-  const txt = (o.name ? o.name + ' · ' : '') + fmtDim(len);
-  const w = (txt.length * 6.9 + 14) * k, hh = 19 * k;
-  const segPx = L / k;
-  const off = segPx < w / k + 12 ? 16 * k : 0;
-  const c = [(a[0] + b[0]) / 2 + n[0] * off, (a[1] + b[1]) / 2 + n[1] * off];
-  h += `<g pointer-events="none"><rect x="${c[0] - w / 2}" y="${c[1] - hh / 2}" width="${w}" height="${hh}" rx="${4 * k}" fill="${col}" stroke="#15201A" stroke-opacity="0.6" stroke-width="${1 * k}"/>` +
-    `<text x="${c[0]}" y="${c[1] + 0.6 * k}" font-size="${12.5 * k}" text-anchor="middle" dominant-baseline="central" fill="#1B1A10" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700">${esc(txt)}</text></g>`;
-  if (o.sel && o.id) {
-    for (const [q, w2] of [[a, 'a'], [b, 'b']]) h += `<circle data-handle="${w2}" cx="${q[0]}" cy="${q[1]}" r="${11 * k}" fill="${pal.surface}" fill-opacity="0.9" stroke="${pal.sel}" stroke-width="${2.4 * k}"/>`;
+  pts.forEach((q, i) => {
+    const l = legs[Math.min(i, legs.length - 1)] || { dx: 1, dy: 0, len: 1 };
+    const u = l.len > 1e-9 ? [l.dx / l.len, l.dy / l.len] : [1, 0], n = [-u[1], u[0]];
+    h += `<line x1="${q[0] - n[0] * tick}" y1="${q[1] - n[1] * tick}" x2="${q[0] + n[0] * tick}" y2="${q[1] + n[1] * tick}" stroke="#15201A" stroke-opacity="0.55" stroke-width="${4.5 * k}" pointer-events="none"/>`;
+    h += `<line x1="${q[0] - n[0] * tick}" y1="${q[1] - n[1] * tick}" x2="${q[0] + n[0] * tick}" y2="${q[1] + n[1] * tick}" stroke="${col}" stroke-width="${2.2 * k}" pointer-events="none"/>`;
+  });
+  legs.forEach((l, i) => {
+    if (l.len < 1e-6) return;
+    const u = [l.dx / l.len, l.dy / l.len], n = [-u[1], u[0]];
+    const txt = (legs.length === 1 && o.name ? o.name + ' · ' : '') + fmtDim(l.len);
+    const w = (txt.length * 6.9 + 14) * k;
+    const off = l.len < w + 12 * k ? 16 * k : 0;
+    const c = [(l.a[0] + l.b[0]) / 2 + n[0] * off, (l.a[1] + l.b[1]) / 2 + n[1] * off];
+    const st = o.legState && o.legState[i];
+    h += tag(c, (st && st !== 'ok' ? '≈ ' : '') + txt, k, col, '#1B1A10');
+  });
+  if (legs.length > 1) {
+    const last = pts[pts.length - 1];
+    const est = o.legState && o.legState.some((x) => x !== 'ok');
+    h += tag([last[0], last[1] - 28 * k], `${o.name ? o.name + ' · ' : ''}Total ${est ? '≈ ' : ''}${fmtDim(total)}`, k, o.sel ? pal.sel : '#15201A', o.sel ? '#1B1A10' : '#F2C230');
   }
+  if (o.flags) for (const i of o.flags) { const q = pts[i]; if (q) h += `<g pointer-events="none"><circle cx="${q[0]}" cy="${q[1]}" r="${12 * k}" fill="${pal.surface}" stroke="${pal.need || pal.warn}" stroke-width="${3 * k}" stroke-dasharray="${4 * k} ${3 * k}"/><text x="${q[0]}" y="${q[1] + 0.5 * k}" font-size="${15 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.need || pal.warn}" font-family="Barlow Condensed, sans-serif" font-weight="700">?</text></g>`; }
+  if (o.sel && o.id) pts.forEach((q, i) => { h += `<circle data-handle="${i}" cx="${q[0]}" cy="${q[1]}" r="${11 * k}" fill="${pal.surface}" fill-opacity="0.9" stroke="${pal.sel}" stroke-width="${2.4 * k}"/>`; });
   return h + '</g>';
 }
 export function snapMarker(pt, lbl, k, pal) {
   let h = `<g pointer-events="none"><circle cx="${pt[0]}" cy="${pt[1]}" r="${9 * k}" fill="none" stroke="${pal.sel}" stroke-width="${2 * k}"/><circle cx="${pt[0]}" cy="${pt[1]}" r="${2.5 * k}" fill="${pal.sel}"/>`;
   if (lbl) h += `<text x="${pt[0] + 13 * k}" y="${pt[1] - 12 * k}" font-size="${11.5 * k}" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${3 * k}">${esc(lbl)}</text>`;
   return h + '</g>';
+}
+// Draft (being drawn) in display coords.
+export function draftSvg(app, ad, k, pal) {
+  const d = draftOf(app, ad);
+  const pv = app.mpreview;
+  const pts = d ? d.pts.map((r) => ad.toDisp(r.pt)) : [];
+  if (pv && (!d || !d.pts.length)) pts.push(ad.toDisp(pv.from.pt));
+  if (pv) pts.push(ad.toDisp(pv.res.pt));
+  let h = '';
+  if (pts.length >= 2) h += rulerSvg(pts, k, pal, { draft: true });
+  for (const q of pts) h += snapMarker(q, '', k, pal);
+  const lastRes = pv ? pv.res : d && d.pts.length ? d.pts[d.pts.length - 1] : null;
+  if (lastRes) h += snapMarker(ad.toDisp(lastRes.pt), lastRes.lbl || (d && d.pts.length === 1 && !pv ? 'Start' : ''), k, pal);
+  return h;
+}
+
+/* ======================= calculation basis ======================= */
+function candidates(p, r) {
+  const out = new Map();
+  const add = (ref, key) => { const it = m.getItem(p, ref); if (it && it.dims && it.dims[key]) out.set(ref + '|' + key, { ref, key }); };
+  ['back', 'front', 'left', 'right', 'extWall'].forEach((k) => add('house', k));
+  const roomAll = (rid, withH) => { const rr = p.rooms.find((x) => x.id === rid); if (!rr) return; rr.edges.forEach((e, i) => add('rm:' + rid, 'e' + i)); if (withH) add('rm:' + rid, 'h'); };
+  const opAll = (id) => ['fromA', 'width', 'fromB', 'sill', 'height'].forEach((k) => add('op:' + id, k));
+  const ftAll = (id) => { ['fromStart', 'width', 'fromEnd', 'height'].forEach((k) => add('ft:' + id, k)); const rr = m.featureRoom(p, id); if (rr) roomAll(rr.id); };
+  const obAll = (id) => { const o = p.objects.find((x) => x.id === id); if (!o) return; if (o.room) roomAll(o.room, true); if (o.track) ['w', 'd', 'h', 'z', 'offL', 'offB'].forEach((k) => add('ob:' + id, k)); };
+  const refAll = (ref) => { if (!ref) return; if (ref.startsWith('op:')) opAll(ref.slice(3)); else if (ref.startsWith('ft:')) ftAll(ref.slice(3)); };
+  if (r.view === 'plan') {
+    for (const an of r.pts) { if (an.rm) roomAll(an.rm); if (an.ob) obAll(an.ob); if (an.op) opAll(an.op); if (an.ft) ftAll(an.ft); }
+  } else {
+    ['floorH', 'wallH'].forEach((k) => add('house', k));
+    if (r.ctx.room != null) roomAll(r.ctx.room, true);
+    for (const an of r.pts) for (const a of [an.ta, an.za]) { if (!a) continue; refAll(a.ref); if (a.ob) obAll(a.ob); }
+  }
+  return [...out.values()];
+}
+function legLens(p, r) {
+  const sc = m.derive(p);
+  return legsOf(rulerPts(sc, r)).map((l) => l.len);
+}
+function depLabel(p, ref, key) {
+  const it = m.getItem(p, ref);
+  const sl = m.slots(p, ref).find((s) => s.key === key);
+  const nm = it ? (it.kind === 'house' ? 'House' : it.name) : ref;
+  return { name: nm, label: sl ? sl.label : key };
+}
+// Either end works for these: the position comes from whichever corner is measured.
+const ALT = { fromA: 'fromB', fromB: 'fromA', fromStart: 'fromEnd', fromEnd: 'fromStart', back: 'front', front: 'back', left: 'right', right: 'left' };
+const cache = new Map();
+export function analyzeRuler(p, r) {
+  const key = `${p.meta && p.meta.rev}|${JSON.stringify(r)}`;
+  if (cache.has(key)) return cache.get(key);
+  const base = legLens(p, r);
+  const deps = [];
+  for (const c of candidates(p, r)) {
+    const q = JSON.parse(JSON.stringify(p));
+    const rr = q.rulers.find((x) => x.id === r.id) || r;
+    m.nudgeDim(q, c.ref, c.key, 1);
+    const L = legLens(q, rr);
+    const legs = L.map((v, i) => Math.abs(v - base[i]) > 0.02);
+    if (legs.some(Boolean)) {
+      const it = m.getItem(p, c.ref), d = it.dims[c.key];
+      const ak = ALT[c.key];
+      const alt = ak && it.dims[ak] ? depLabel(p, c.ref, ak).label : null;
+      deps.push(Object.assign({}, c, depLabel(p, c.ref, c.key), { legs, measured: m.isMeasured(d), plan: d.plan, val: d.val, locked: !!it.locked, alt, altKey: alt ? ak : null }));
+    }
+  }
+  // points that are not tied to anything real
+  const loose = new Set();
+  const legLoose = base.map(() => false);
+  if (r.view === 'plan') {
+    r.pts.forEach((an, i) => {
+      if (isAttached(an)) return;
+      loose.add(i);
+      if (i > 0) legLoose[i - 1] = true;
+      if (i < base.length) legLoose[i] = true;
+    });
+  } else {
+    const sc = m.derive(p);
+    const pts = rulerPts(sc, r);
+    for (let i = 1; i < pts.length; i++) {
+      const dt = Math.abs(pts[i][0] - pts[i - 1][0]), dz = Math.abs(pts[i][1] - pts[i - 1][1]);
+      for (const j of [i - 1, i]) {
+        const an = r.pts[j];
+        if ((dt > 0.25 && !an.ta) || (dz > 0.25 && !an.za)) { loose.add(j); legLoose[i - 1] = true; }
+      }
+    }
+  }
+  // items whose position is a plan choice, not a measurement
+  const planned = [...new Set(r.pts.flatMap((an) => [an.ob, an.ta && an.ta.ob, an.za && an.za.ob]).filter(Boolean))]
+    .map((id) => p.objects.find((o) => o.id === id)).filter((o) => o && !o.track).map((o) => o.name);
+  // checks that fail on items the result depends on
+  const fails = [];
+  for (const ref of [...new Set(deps.map((d) => d.ref))]) for (const c of m.checks(p, ref)) if (!c.ok) fails.push({ ref, label: `${depLabel(p, ref, '').name}: ${c.label}`, diff: c.diff });
+  const firstLeg = (d) => { const i = d.legs.indexOf(true); return i < 0 ? 99 : i; };
+  const needs = deps.filter((d) => !d.measured).sort((a, b) => firstLeg(a) - firstLeg(b));
+  const legState = base.map((_, i) => (legLoose[i] ? 'sketch' : needs.some((d) => d.legs[i]) ? 'est' : 'ok'));
+  const basis = loose.size ? 'sketch' : needs.length ? 'estimate' : 'verified';
+  const res = { base, total: base.reduce((s, v) => s + v, 0), deps, needs, measured: deps.filter((d) => d.measured), loose: [...loose], planned, fails, legState, basis };
+  if (cache.size > 60) cache.clear();
+  cache.set(key, res);
+  return res;
 }

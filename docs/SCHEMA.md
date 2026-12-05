@@ -82,14 +82,32 @@ These are **not in the starting data** at the owner's request. Add them with an 
 - `x, y` is the **center** in house coordinates. `w` runs along the object's own x axis, `d` along its y axis, `rot` turns it clockwise as seen on the plan.
 - `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item).
 
-### rulers (measurements drawn on the plan or an elevation)
+### rulers (rulers and spans drawn on the plan or an elevation)
 ```json
-{ "id": "r1", "kind": "ruler", "name": "Sofa to TV", "view": "plan", "ctx": null,
-  "a": { "ob": "sofa1", "fu": 0, "fv": -0.5 }, "b": { "rm": "liv", "e": 3, "f": 0.5 }, "hidden": false }
+{ "id": "r1", "kind": "ruler", "name": "Sofa to TV wall", "view": "plan", "ctx": null,
+  "pts": [ { "ob": "sofa1", "fu": 0, "fv": -0.5 }, { "rm": "liv", "e": 3, "f": 0.5, "perp": true } ], "hidden": false }
 ```
-- `view: "plan"` rulers run in any direction on the plan. Each end is a free point `{ x, y }`, a point on an item `{ ob, fu, fv }` (fractions of its width and depth from its center, so -0.5/0.5 are edges), or a point on a room wall `{ rm, e, f }` (fraction along wall `e`). Attached ends follow the item or wall when it moves.
-- `view: "elev"` rulers measure heights, widths and diagonals on one elevation. `ctx` is `{ "wall": "front" }` (outside) or `{ "room": "liv", "edge": 3 }` (inside). Ends are `{ t, z }`: inches along that wall from its start corner, and inches above the floor.
+- `pts` is an ordered list of points. Two points make a ruler. Three or more make a **span**, whose legs are added up (a walking path, a run of trim, a curtain rod around a corner).
+- Plan points (`view: "plan"`) can be:
+  - `{ "hc": "A" }` a house corner (outside face),
+  - `{ "hw": "front", "f": 0.25 }` a point on the outside face of a wall, `f` = fraction from its first corner,
+  - `{ "op": "F7", "s": "s"|"e", "q": "out"|"in" }` the start or end edge of a window or exterior door, on the outside or inside face,
+  - `{ "ft": "D5", "s": "s"|"e" }` a jamb of an interior door,
+  - `{ "rm": "liv", "e": 3, "f": 0.5 }` a point on room wall `e` (fraction `f` along it),
+  - `{ "ob": "sofa1", "fu": 0, "fv": -0.5 }` a point on an item (fractions of its width and depth from its center, so ±0.5 are its edges),
+  - `{ "x": 120, "y": 40 }` a loose point.
+  Add `"perp": true` to a wall or edge point to keep it square to that wall from the previous point.
+- Elevation points (`view: "elev"`) are `{ "t", "z" }`: inches along the wall from its start corner and inches above the floor. `ctx` is `{ "wall": "front" }` (outside) or `{ "room": "liv", "edge": 3 }` (inside). Each axis can be tied to something real:
+  - `ta` (along the wall): `{ "k": "start"|"end" }`, `{ "k": "hole", "ref": "op:F1", "side": "s"|"e" }`, `{ "k": "obj", "ob": "sofa1", "side": "min"|"max" }`
+  - `za` (height): `{ "k": "floor"|"ceil"|"grade"|"eave" }`, `{ "k": "hole", "ref": "op:F1", "side": "b"|"t" }`, `{ "k": "obj", "ob": "sofa1", "side": "b"|"t" }`
+- Older files with `a` and `b` ends still load. They become `pts`.
 - `hidden` hides one ruler. `settings.showRulers` hides or shows them all.
+
+**Calculations.** For every ruler or span the app works out which measurements its result depends on by nudging each related wall, window, door, room wall and built-in dimension and watching the result. It reports:
+- **Verified**: every one of those measurements has been taped.
+- **Estimate**: some still use plan values. They are listed, highlighted in amber on the drawing, and "Measure all" walks through them.
+- **Sketch**: a point is loose (not tied to anything real), or an elevation leg runs along an axis that is not tied.
+A design update should tie points to real things (corners, openings, room walls, items) so they can be verified.
 
 ### finishes (paint and material library)
 ```json

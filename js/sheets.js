@@ -11,7 +11,7 @@ import { drawElev } from './elev.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 
 function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -42,7 +42,7 @@ export function openMenu(app) {
     ['finishes', 'Finishes and colors', `${app.p.finishes.length} in the library`],
     ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
     ['add', 'Add an item', 'Furniture, cabinets, appliances, coverings'],
-    ['rulers', 'Rulers', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
+    ['rulers', 'Rulers and spans', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
     ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
     ['json', 'Export data file', 'Back up or move to another device'],
     ['import', 'Import data or design update', 'A .json file from measureMe'],
@@ -100,26 +100,29 @@ export async function openVerifyList(app, filter = 'todo') {
 
 /* ---------- rulers ---------- */
 export async function openRulers(app) {
-  const { rulerEnds, rulerWhere } = await import('./ruler.js');
+  const { rulerEnds, rulerWhere, analyzeRuler } = await import('./ruler.js');
   const { openRulerView } = await import('./inspector.js');
   const p = app.p, list = p.rulers || [];
   const shown = p.settings.showRulers !== false;
   const body = `<div class="row-btns" style="margin-bottom:8px">
       <button class="btn accent" data-new>New ruler</button>
+      <button class="btn" data-span>New span</button>
       <button class="btn" data-all>${shown ? 'Hide all' : 'Show all'}</button>
       ${list.length ? '<button class="btn danger" data-clear>Delete all</button>' : ''}</div>
-    <p class="note" style="margin:0 0 8px">Rulers measure on the plan in any direction, or heights and diagonals on an elevation. Ends snap to walls, corners and items, and follow items as they move.</p>
+    <p class="note" style="margin:0 0 8px">Rulers measure on the plan in any direction, or heights and diagonals on an elevation. Spans add up several legs. Points snap to walls, corners, windows, doors and items, and follow them as they move. Each one shows whether it rests on taped measurements.</p>
     ${list.length ? list.map((r) => {
-      const E = rulerEnds(app, r);
-      return `<div class="list-item" style="grid-template-columns:1fr auto auto"><button data-open="${r.id}" style="all:unset;cursor:pointer;display:block">${esc(r.name || 'Ruler')} · <b style="font-family:var(--display)">${fmtFtIn(E.len)}</b><small>${esc(rulerWhere(p, r))}${r.hidden ? ' · hidden' : ''}</small></button>
+      const E = rulerEnds(app, r), A = analyzeRuler(p, r);
+      const BL = { verified: 'verified', estimate: `estimate · ${A.needs.length} to measure`, sketch: 'sketch · loose point' }[A.basis];
+      return `<div class="list-item" style="grid-template-columns:1fr auto auto"><button data-open="${r.id}" style="all:unset;cursor:pointer;display:block">${esc(r.name || (r.pts.length > 2 ? 'Span' : 'Ruler'))} · <b style="font-family:var(--display)">${A.basis === 'verified' ? '' : '≈ '}${fmtFtIn(E.len)}</b><small>${esc(rulerWhere(p, r))} · ${BL}${r.hidden ? ' · hidden' : ''}</small></button>
         <span class="switch" title="Show"><input type="checkbox" data-show="${r.id}" ${r.hidden ? '' : 'checked'} aria-label="Show ${esc(r.name || 'ruler')}"><i></i></span>
         <button class="icon-btn" data-del="${r.id}" aria-label="Delete ruler">${XI}</button></div>`;
     }).join('') : '<p class="empty">No rulers yet. Tap New ruler, then drag between two points.</p>'}`;
-  const w = sheet('Rulers', '', body);
+  const w = sheet('Rulers and spans', '', body);
   w.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-new')) { w.remove(); if (app.view === '3d') app.setView('plan'); if (app.tool !== 'ruler') app.setTool('ruler'); }
+    else if (b.hasAttribute('data-span')) { w.remove(); if (app.view === '3d') app.setView('plan'); if (app.tool !== 'span') app.setTool('span'); }
     else if (b.hasAttribute('data-all')) { app.commit(shown ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = !shown; }); w.remove(); openRulers(app); }
     else if (b.hasAttribute('data-clear')) { if (await confirmModal('Delete every ruler?', 'Undo can bring them back.', 'Delete all', true)) { app.commit('Delete all rulers', (pp) => { pp.rulers = []; }); w.remove(); } }
     else if (b.dataset.del) { app.deleteRuler('ru:' + b.dataset.del); w.remove(); openRulers(app); }

@@ -62,7 +62,8 @@ export function applyUpdate(p, u) {
             if (item.track) { const dd = item.dims; item.dims = null; makeTracked(p, item); if (dd) Object.assign(item.dims, normDims(dd)); }
           } else if (o.collection === 'rulers') {
             item = Object.assign({ kind: 'ruler', name: '', view: 'plan', ctx: null, hidden: false }, item);
-            if (!item.a || !item.b) { skip(`${item.id} needs both ends`); continue; }
+            if (!item.pts && item.a && item.b) { item.pts = [item.a, item.b]; delete item.a; delete item.b; }
+            if (!Array.isArray(item.pts) || item.pts.length < 2) { skip(`${item.id} needs at least two points`); continue; }
           } else if (o.collection === 'finishes') {
             item = Object.assign({ name: item.id, hex: '#999999', type: 'paint', brand: '', code: '', sheen: '', note: '', confirmed: false }, item);
           } else {
