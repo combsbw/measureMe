@@ -7,6 +7,7 @@ import { ElevView } from './elev.js';
 import { openKeypad } from './keypad.js';
 import { renderInspector, bindInspector } from './inspector.js';
 import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
+import { refreshRulerCache, newRulerId, rulerEnds } from './ruler.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -18,6 +19,7 @@ const ICON = {
 const PREFS_KEY = 'mm-ui';
 const app = {
   p: null, scene: null, sel: null, room: null, view: 'plan', kp: null, dragTemp: null,
+  tool: null, rulerDraft: null, rulerPending: null, rulerEdit: null,
   ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
   sheet: 'peek', undo: [], redo: [], photos: [],
 };
@@ -44,6 +46,7 @@ app.commit = (label, fn, opts = {}) => {
     if (app.undo.length > 80) app.undo.shift();
     app.redo = [];
     app.derive();
+    refreshRulerCache(app.p, app.scene);
     saveProject(app.p);
     if (!opts.quiet) app.render();
     return r;
@@ -58,7 +61,7 @@ app.commit = (label, fn, opts = {}) => {
 app.replaceProject = (p, label) => {
   app.undo.push({ label, data: JSON.stringify(app.p) });
   app.redo = [];
-  app.p = p;
+  app.p = m.migrate(p);
   if (app.sel && !m.getItem(p, app.sel)) app.sel = null;
   if (app.room && !p.rooms.find((r) => r.id === app.room)) app.room = null;
   app.derive(); saveProject(app.p, 0); app.render();
@@ -87,6 +90,7 @@ function refBox(ref) {
   if (it.kind === 'structure') return grow(m.bbox(sc.structures.find((x) => x.ref === ref).corners), 60);
   if (it.kind === 'feature') { const f = sc.features.find((x) => x.ref === ref); return grow(sc.rooms.find((r) => r.item === f.room).g.bbox, 30); }
   if (it.kind === 'object') return grow(sc.objects.find((x) => x.ref === ref).box, 70);
+  if (it.kind === 'ruler' && it.view === 'plan') { const E = rulerEnds(app, it); return grow(m.bbox([E.a, E.b]), 60); }
   return null;
 }
 app.select = (ref, opts = {}) => {
@@ -117,6 +121,7 @@ app.unfocus = () => {
 };
 app.setView = (v) => {
   app.view = v;
+  if (v === '3d') { app.tool = null; app.rulerPending = null; app.rulerDraft = null; }
   document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
   $('#plan').toggleAttribute('hidden', v !== 'plan'); $('#elev').toggleAttribute('hidden', v !== 'elev'); $('#three').toggleAttribute('hidden', v !== '3d');
   savePrefs();
@@ -218,6 +223,26 @@ app.unlock = async (ref) => {
   const it = m.getItem(app.p, ref);
   if (await confirmModal(`Unlock ${it.name}?`, 'Its measurements can be changed again. The history of each value is kept.', 'Unlock')) app.commit('Unlock', (p) => m.setLock(p, ref, false));
 };
+/* ---------- rulers ---------- */
+app.setTool = (t) => {
+  app.tool = app.tool === t ? null : t;
+  app.rulerPending = null; app.rulerDraft = null;
+  if (app.tool === 'ruler' && app.view === '3d') app.setView('plan');
+  if (app.tool === 'ruler') app.toast('Ruler: drag between two points, or tap the start then the end. Use two fingers to pan.');
+  app.render();
+};
+app.addRuler = (view, ctx, a, b) => {
+  const id = newRulerId();
+  app.commit('Add ruler', (p) => {
+    p.rulers = p.rulers || [];
+    p.settings.showRulers = true;
+    p.rulers.push({ id, kind: 'ruler', name: '', view, ctx: ctx || null, a, b, hidden: false, created: new Date().toISOString() });
+  });
+  app.sel = 'ru:' + id;
+  app.render();
+};
+app.deleteRuler = (ref) => { app.commit('Delete ruler', (p) => { p.rulers = p.rulers.filter((r) => 'ru:' + r.id !== ref); }); if (app.sel === ref) app.select(null); };
+
 app.moveObject = (id, x, y) => app.commit('Move item', (p) => {
   const o = p.objects.find((q) => q.id === id);
   o.x = Math.round(x * 16) / 16; o.y = Math.round(y * 16) / 16;
@@ -249,9 +274,13 @@ function renderCtx() {
   let h = '';
   const room = app.room && p.rooms.find((r) => r.id === app.room);
   if (room) h += `<button class="chip back" data-c="unfocus">${ICON.back}House</button><span class="chip crumb">${esc(room.name)}</span><span class="ctx-sep"></span>`;
+  const rulersChip = `<button class="chip" data-c="rulers" aria-pressed="${p.settings.showRulers !== false}">Rulers</button>`;
+  if (app.tool === 'ruler' && app.view !== '3d') {
+    h += `<span class="chip" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600">${app.rulerPending ? 'Tap the end point' : 'Ruler on'}</span><button class="chip" data-c="tool-off">Done</button><span class="ctx-sep"></span>`;
+  }
   if (app.view === 'plan') {
     h += `<button class="chip" data-c="color" data-v="status" aria-pressed="${app.ui.color === 'status'}">Status</button><button class="chip" data-c="color" data-v="finish" aria-pressed="${app.ui.color === 'finish'}">Colors</button>`;
-    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>`;
+    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
     if (room) h += `<span class="ctx-sep"></span><button class="chip" data-c="view" data-v="elev">Walls</button><button class="chip" data-c="view" data-v="3d">3D</button>`;
   } else if (app.view === 'elev') {
     if (room) {
@@ -260,11 +289,12 @@ function renderCtx() {
     } else {
       h += `<span class="ctx-label">Seen from outside</span>` + [['front', 'Front'], ['right', 'Right end'], ['back', 'Back'], ['left', 'Left end']].map(([w, n]) => `<button class="chip" data-c="wall" data-v="${w}" aria-pressed="${app.ui.elevWall === w}">${n}</button>`).join('');
     }
+    h += '<span class="ctx-sep"></span>' + rulersChip;
   } else {
     const d = app.ui.d3;
     if (!room) h += `<button class="chip" data-c="d3" data-v="shell" aria-pressed="${d.shell}">Siding</button><button class="chip" data-c="d3" data-v="roof" aria-pressed="${d.roof}">Roof</button>`;
     h += `<button class="chip" data-c="d3" data-v="ceiling" aria-pressed="${d.ceiling}">Ceiling</button><button class="chip" data-c="d3" data-v="labels" aria-pressed="${d.labels}">Labels</button>`;
-    h += `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>`;
+    h += `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip;
   }
   bar.innerHTML = h;
   const pr = bar.querySelector('[data-c="edge"][aria-pressed="true"],[data-c="wall"][aria-pressed="true"]');
@@ -294,6 +324,10 @@ function renderSheet() {
 function positionFabs() {
   const ins = app.insets();
   $('#fabs').style.bottom = (ins.bottom + 14) + 'px';
+  const rb = $('#btnRuler');
+  rb.classList.toggle('on', app.tool === 'ruler');
+  rb.setAttribute('aria-pressed', String(app.tool === 'ruler'));
+  rb.hidden = app.view === '3d';
   $('#btnUndo').disabled = !app.undo.length;
   $('#btnRedo').disabled = !app.redo.length;
 }
@@ -343,7 +377,7 @@ async function boot() {
     await saveProject(p, 0);
     snapshot(p, 'Starting plan').catch(() => {});
   }
-  app.p = p;
+  app.p = m.migrate(p);
   app.derive();
   app.planView = new PlanView($('#plan'), app);
   app.elevView = new ElevView($('#elev'), app);
@@ -358,8 +392,10 @@ async function boot() {
     else if (c === 'color') { app.ui.color = v; app.render(); }
     else if (c === 'objects') { app.ui.objects = app.ui.objects === false; app.render(); }
     else if (c === 'view') app.setView(v);
-    else if (c === 'edge') { app.ui.elevEdge = +v; app.render(); }
-    else if (c === 'wall') { app.ui.elevWall = v; app.render(); }
+    else if (c === 'edge') { app.ui.elevEdge = +v; app.rulerPending = null; app.render(); }
+    else if (c === 'wall') { app.ui.elevWall = v; app.rulerPending = null; app.render(); }
+    else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
+    else if (c === 'tool-off') app.setTool(null);
     else if (c === 'd3') { app.ui.d3[v] = !app.ui.d3[v]; app.render(); }
     else if (c === 'top') app.view3d && app.view3d.fit(true);
     else if (c === 'angle') app.view3d && app.view3d.fit(false);
@@ -368,6 +404,7 @@ async function boot() {
   $('#btnMenu').addEventListener('click', () => openMenu(app));
   $('#btnProgress').addEventListener('click', () => openVerifyList(app));
   $('#btnAdd').addEventListener('click', () => openAddItem(app));
+  $('#btnRuler').addEventListener('click', () => app.setTool('ruler'));
   $('#btnUndo').addEventListener('click', () => app.doUndo());
   $('#btnRedo').addEventListener('click', () => app.doRedo());
   $('#btnFit').addEventListener('click', () => {
@@ -380,7 +417,9 @@ async function boot() {
     if (e.target.closest && e.target.closest('input,textarea,select')) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.doRedo(); else app.doUndo(); }
-    else if (e.key === 'Escape') { if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
+    else if (e.key === 'Escape') { if (app.rulerPending) { app.rulerPending = null; app.render(); } else if (app.tool) app.setTool(null); else if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
+    else if (e.key === 'r' && !mod) app.setTool('ruler');
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ru:')) app.deleteRuler(app.sel);
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ob:')) {
       const o = m.getItem(app.p, app.sel);
       if (o && !o.locked && !o.track) { app.commit('Delete item', (p) => { p.objects = p.objects.filter((x) => x.id !== o.id); }); app.select(null); }

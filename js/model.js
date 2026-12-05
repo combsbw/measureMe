@@ -27,6 +27,7 @@ export function refOf(it) {
     case 'room': return 'rm:' + it.id;
     case 'feature': return 'ft:' + it.id;
     case 'object': return 'ob:' + it.id;
+    case 'ruler': return 'ru:' + it.id;
   }
   return null;
 }
@@ -39,6 +40,7 @@ export function getItem(p, ref) {
   if (t === 'st') return p.structures.find((o) => o.id === id) || null;
   if (t === 'rm') return p.rooms.find((o) => o.id === id) || null;
   if (t === 'ob') return p.objects.find((o) => o.id === id) || null;
+  if (t === 'ru') return (p.rulers || []).find((o) => o.id === id) || null;
   if (t === 'ft') {
     for (const r of p.rooms) { const f = (r.features || []).find((x) => x.id === id); if (f) return f; }
   }
@@ -213,8 +215,12 @@ export function slots(p, ref) {
       S('right', 'Right end, corner B to C', true, 'Footprint', 'Outside face to outside face'),
       S('front', 'Front wall, corner D to C', true, 'Footprint', 'Outside face to outside face'),
       S('left', 'Left end, corner A to D', true, 'Footprint', 'Outside face to outside face'),
-      S('diagAC', 'Diagonal, corner A to C', true, 'Square check', 'Both diagonals match when the box is square'),
-      S('diagBD', 'Diagonal, corner B to D', true, 'Square check'),
+      S('sqA', 'Corner A: 8\' back mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the back wall and 6\' along the left end from corner A. The marks are 10\' apart when the corner is square.'),
+      S('sqB', 'Corner B: 8\' back mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the back wall and 6\' along the right end from corner B.'),
+      S('sqC', 'Corner C: 8\' front mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the front wall and 6\' along the right end from corner C.'),
+      S('sqD', 'Corner D: 8\' front mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the front wall and 6\' along the left end from corner D.'),
+      S('diagAC', 'Diagonal, corner A to C', false, 'Full diagonals (optional)', 'Only if you can get a clear line, for example with a laser outside the skirting'),
+      S('diagBD', 'Diagonal, corner B to D', false, 'Full diagonals (optional)'),
       S('floorH', 'Grade to finished floor', false, 'Elevation', 'At the front door'),
       S('wallH', 'Floor to eave', false, 'Elevation', 'Outside, floor line to underside of eave'),
       S('extWall', 'Exterior wall thickness', false, 'Construction', 'Inside drywall face to outside siding face, at a door jamb'),
@@ -304,6 +310,7 @@ export function checks(p, ref) {
     const d = it.dims;
     if (isMeasured(d.back) && isMeasured(d.front)) mk('Back vs front wall', d.back.val - d.front.val);
     if (isMeasured(d.left) && isMeasured(d.right)) mk('Left vs right end', d.left.val - d.right.val);
+    for (const c of ['A', 'B', 'C', 'D']) if (isMeasured(d['sq' + c])) mk(`Corner ${c} is square (10' between marks)`, d['sq' + c].val - 120, 'Over 1/8" off means the corner is out of square');
     if (isMeasured(d.diagAC) && isMeasured(d.diagBD)) mk('Diagonals match (square)', d.diagAC.val - d.diagBD.val);
     const all = ['back', 'front', 'left', 'right', 'diagAC'].every((k) => isMeasured(d[k]));
     if (all) {
@@ -331,6 +338,17 @@ export function checks(p, ref) {
     if (all) mk('Walls close the room', roomGeom(p, it).closureLen, 'Gap left after walking all the walls');
   }
   return out;
+}
+
+/* ---------------- migration ---------------- */
+// Bring a saved project up to date with the current data model.
+export function migrate(p) {
+  for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'appliedUpdates']) p[k] = p[k] || [];
+  p.settings = p.settings || {};
+  if (p.settings.showRulers == null) p.settings.showRulers = true;
+  const d = p.house && p.house.dims;
+  if (d) for (const c of ['A', 'B', 'C', 'D']) if (!d['sq' + c]) d['sq' + c] = dim(120);
+  return p;
 }
 
 /* ---------------- mutations ---------------- */

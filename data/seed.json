@@ -7,13 +7,14 @@
   "size": "76' x 30' nominal",
   "quote": "42843",
   "note": "Plan values come from the floor plan and quote. Every dimension starts unverified.",
-  "created": "2026-12-05T20:27:44.564Z",
+  "created": "2026-12-05T21:37:59.788Z",
   "rev": 0
  },
  "settings": {
   "tol": 0.25,
   "grid": 0.5,
-  "snap": true
+  "snap": true,
+  "showRulers": true
  },
  "house": {
   "id": "house",
@@ -37,6 +38,26 @@
    },
    "left": {
     "plan": 360,
+    "val": null,
+    "at": null
+   },
+   "sqA": {
+    "plan": 120,
+    "val": null,
+    "at": null
+   },
+   "sqB": {
+    "plan": 120,
+    "val": null,
+    "at": null
+   },
+   "sqC": {
+    "plan": 120,
+    "val": null,
+    "at": null
+   },
+   "sqD": {
+    "plan": 120,
     "val": null,
     "at": null
    },
@@ -4812,5 +4833,6 @@
    "confirmed": false
   }
  ],
+ "rulers": [],
  "appliedUpdates": []
 }

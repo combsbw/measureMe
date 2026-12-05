@@ -42,6 +42,7 @@ export function openMenu(app) {
     ['finishes', 'Finishes and colors', `${app.p.finishes.length} in the library`],
     ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
     ['add', 'Add an item', 'Furniture, cabinets, appliances, coverings'],
+    ['rulers', 'Rulers', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
     ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
     ['json', 'Export data file', 'Back up or move to another device'],
     ['import', 'Import data or design update', 'A .json file from measureMe'],
@@ -57,7 +58,7 @@ export function openMenu(app) {
     w.remove();
     ({
       next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
-      add: () => openAddItem(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
+      add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
       updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
     })[b.dataset.k]();
   });
@@ -94,6 +95,39 @@ export async function openVerifyList(app, filter = 'todo') {
     if (e.target.closest('[data-next]')) { w.remove(); app.measureNext(); return; }
     const r = e.target.closest('[data-ref]');
     if (r) { w.remove(); app.select(r.dataset.ref, { fit: true, focus: /^(ft|rm):/.test(r.dataset.ref) }); }
+  });
+}
+
+/* ---------- rulers ---------- */
+export async function openRulers(app) {
+  const { rulerEnds, rulerWhere } = await import('./ruler.js');
+  const { openRulerView } = await import('./inspector.js');
+  const p = app.p, list = p.rulers || [];
+  const shown = p.settings.showRulers !== false;
+  const body = `<div class="row-btns" style="margin-bottom:8px">
+      <button class="btn accent" data-new>New ruler</button>
+      <button class="btn" data-all>${shown ? 'Hide all' : 'Show all'}</button>
+      ${list.length ? '<button class="btn danger" data-clear>Delete all</button>' : ''}</div>
+    <p class="note" style="margin:0 0 8px">Rulers measure on the plan in any direction, or heights and diagonals on an elevation. Ends snap to walls, corners and items, and follow items as they move.</p>
+    ${list.length ? list.map((r) => {
+      const E = rulerEnds(app, r);
+      return `<div class="list-item" style="grid-template-columns:1fr auto auto"><button data-open="${r.id}" style="all:unset;cursor:pointer;display:block">${esc(r.name || 'Ruler')} · <b style="font-family:var(--display)">${fmtFtIn(E.len)}</b><small>${esc(rulerWhere(p, r))}${r.hidden ? ' · hidden' : ''}</small></button>
+        <span class="switch" title="Show"><input type="checkbox" data-show="${r.id}" ${r.hidden ? '' : 'checked'} aria-label="Show ${esc(r.name || 'ruler')}"><i></i></span>
+        <button class="icon-btn" data-del="${r.id}" aria-label="Delete ruler">${XI}</button></div>`;
+    }).join('') : '<p class="empty">No rulers yet. Tap New ruler, then drag between two points.</p>'}`;
+  const w = sheet('Rulers', '', body);
+  w.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-new')) { w.remove(); if (app.view === '3d') app.setView('plan'); if (app.tool !== 'ruler') app.setTool('ruler'); }
+    else if (b.hasAttribute('data-all')) { app.commit(shown ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = !shown; }); w.remove(); openRulers(app); }
+    else if (b.hasAttribute('data-clear')) { if (await confirmModal('Delete every ruler?', 'Undo can bring them back.', 'Delete all', true)) { app.commit('Delete all rulers', (pp) => { pp.rulers = []; }); w.remove(); } }
+    else if (b.dataset.del) { app.deleteRuler('ru:' + b.dataset.del); w.remove(); openRulers(app); }
+    else if (b.dataset.open) { w.remove(); openRulerView(app, 'ru:' + b.dataset.open); }
+  });
+  w.addEventListener('change', (e) => {
+    const id = e.target.dataset.show;
+    if (id) app.commit(e.target.checked ? 'Show ruler' : 'Hide ruler', (pp) => { pp.rulers.find((r) => r.id === id).hidden = !e.target.checked; });
   });
 }
 
@@ -303,6 +337,7 @@ export function importFile(app) {
     if (!(await confirmModal('Replace the project with this file?', `${data.name || 'Project'}, saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'unknown date'}. A snapshot of the current project is saved first.`, 'Replace'))) return;
     await snapshot(app.p, 'Before import');
     const photos = data._photos; delete data._photos; delete data._exported; delete data._app;
+    m.migrate(data);
     if (Array.isArray(photos)) { app.photos = photos; await kvSet('photos', photos); }
     app.replaceProject(data, 'Import');
     app.toast('Imported');

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseLength, fmtFtIn, fmtDim, toEntry, fmtSigned } from '../js/measure.js';
 import * as m from '../js/model.js';
 import { applyUpdate, validateUpdate } from '../js/updates.js';
+import { planPoint, snapPlan, rulerEnds, elevFrame, refreshRulerCache } from '../js/ruler.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -117,6 +118,63 @@ t('update: add object and plan change, never overwrite a measurement', () => {
   assert.equal(m.getItem(p, 'op:F7').dims.width.plan, 30);
   assert.equal(r.skipped.length, 1);
   assert.ok(p.appliedUpdates.includes('u-test'));
+});
+
+t('house locks with four walls; diagonals optional', () => {
+  const p = seed();
+  for (const k of ['back', 'right', 'front', 'left']) m.setMeasure(p, 'house', k, m.val(p.house.dims[k]));
+  assert.equal(m.status(p, 'house').state, 'complete');
+  m.setMeasure(p, 'house', 'sqA', 120.125);
+  assert.ok(m.checks(p, 'house').some((c) => /Corner A/.test(c.label) && c.ok));
+  m.setMeasure(p, 'house', 'sqB', 120.5);
+  assert.ok(m.checks(p, 'house').some((c) => /Corner B/.test(c.label) && !c.ok));
+});
+t('migrate adds corner checks and rulers to an older project', () => {
+  const p = seed(); delete p.house.dims.sqA; delete p.rulers;
+  m.migrate(p);
+  assert.equal(p.house.dims.sqA.plan, 120); assert.deepEqual(p.rulers, []);
+});
+const appOf = (p) => ({ p, scene: m.derive(p), ui: { objects: true }, room: null, dragTemp: null });
+t('ruler snaps to an item corner and follows the item', () => {
+  const p = seed();
+  const isl = p.objects.find((o) => o.name === 'Kitchen island');
+  let app = appOf(p);
+  const corner = planPoint(app.scene, { ob: isl.id, fu: -0.5, fv: -0.5 });
+  const res = snapPlan(app, [corner[0] + 1, corner[1] + 1], 3, null);
+  assert.equal(res.an.ob, isl.id); assert.equal(res.an.fu, -0.5); assert.equal(res.an.fv, -0.5);
+  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, a: res.an, b: { x: corner[0], y: corner[1] - 40 } });
+  assert.ok(Math.abs(rulerEnds(app, p.rulers[0]).len - 40) < 1e-9);
+  isl.y += 10;
+  app = appOf(p);
+  assert.ok(Math.abs(rulerEnds(app, p.rulers[0]).len - 50) < 1e-9);
+});
+t('ruler end snaps perpendicular to a wall', () => {
+  const p = seed();
+  const app = appOf(p);
+  const liv = app.scene.rooms.find((r) => r.item.id === 'liv').g;
+  const from = [300, 300];
+  const yFront = liv.bbox[3];
+  const res = snapPlan(app, [303, yFront - 1], 3, from);
+  assert.equal(res.kind, 'perp');
+  assert.ok(Math.abs(res.pt[0] - 300) < 1e-6 && Math.abs(res.pt[1] - yFront) < 1e-6);
+});
+t('ruler keeps its last spot if its item is deleted', () => {
+  const p = seed();
+  const isl = p.objects.find((o) => o.name === 'Kitchen island');
+  p.rulers.push({ id: 'r1', kind: 'ruler', view: 'plan', ctx: null, a: { ob: isl.id, fu: 0, fv: 0 }, b: { x: 0, y: 0 } });
+  refreshRulerCache(p, m.derive(p));
+  const before = [isl.x, isl.y];
+  p.objects = p.objects.filter((o) => o !== isl);
+  const pt = planPoint(m.derive(p), p.rulers[0].a);
+  assert.deepEqual(pt, before);
+});
+t('elevation ruler frame maps along-wall distance both ways', () => {
+  const p = seed();
+  const sc = m.derive(p);
+  const F = elevFrame(sc, { wall: 'back' });
+  assert.equal(F.X(0), sc.M.L); assert.equal(F.T(F.X(100)), 100);
+  const R = elevFrame(sc, { room: 'liv', edge: 0 });
+  assert.equal(R.T(R.X(12)), 12);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

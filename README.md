@@ -10,7 +10,9 @@ An offline web app for measuring, verifying and planning the Giant Sequoia house
 
 - **Plan, elevation and 3D views** drawn from one shared project. Enter a measurement and every view redraws at true scale.
 - **Every dimension starts unverified.** Plan values show with ≈ and a dashed outline until you measure them.
-- **Lock-in.** Each window or door needs the distance from both corners and its width (they must add up to the wall), plus height and sill. Rooms need every wall and the ceiling height. Interior doors are measured from the room corners. When an item is complete, lock it to protect the numbers.
+- **Lock-in.** Each window or door needs the distance from both corners and its width (they must add up to the wall), plus height and sill. Rooms need every wall and the ceiling height. The house needs its four outside walls. Interior doors are measured from the room corners. When an item is complete, lock it to protect the numbers.
+- **Rulers.** Measure anything on the plan in any direction, or heights and diagonals on an elevation. Ends snap to walls, corners, door jambs and items, and stay attached as things move. Show or hide them all, hide or delete one, and see them in 3D.
+- **Squaring without a diagonal.** The house locks in with its four walls. A 6-8-10 check at each corner (8' and 6' marks, 10' apart) tells you if the corners are square, since a full diagonal over a set house is impractical.
 - **Fast entry.** No units or quote marks. `75 5/8` and `6 3 5/8` are the same length, with a one-tap 1/16 fraction strip and "Save + next" to walk through an item.
 - **Finishes and colors.** A library of paints and materials (siding, trim, doors, walls, floors, cabinets, counters, appliances) with an advanced picker: HSV square, hex and RGB entry, sampling from a photo, and the eyedropper where the browser supports it.
 - **Items.** Add furniture, cabinets, appliances and window coverings by length, width and height. Drag on the plan or in 3D with snapping to walls and other items, or type exact distances from each wall. Each item can be solid or wireframe, with its own color and opacity.

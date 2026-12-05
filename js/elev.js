@@ -4,6 +4,7 @@ import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { palette, dimChain, dimState } from './plan.js';
+import { elevFrame, sameCtx, rulerSvg, snapMarker, snapGeneric } from './ruler.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const FLIP = { back: true, right: true, front: false, left: false };
@@ -133,6 +134,7 @@ export function drawElev(app, s, pal) {
     } else {
       h += dimChain(null, [0, fh], [1, 0], [0, 1], 48, [{ t0: 0, t1: len, label: fmtDim(M.wallLen(w)), ref: 'house', key: w, state: ds('house', w) }], s, pal);
     }
+    h += elevRulers(app, k, pal);
     bb = [-60, -(wh + rise + 30), len + 60, fh + 90];
     return { h, bb };
   }
@@ -243,8 +245,89 @@ export function drawElev(app, s, pal) {
     h += dimChain(null, [selObj.x1, 0], [0, -1], [1, 0], 18, zsegs, s, pal);
   }
   h += `<text x="${len / 2}" y="${-H - 22 * k}" font-size="${12 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" letter-spacing="${0.8 * k}" pointer-events="none">${esc(room.name.toUpperCase())} · WALL ${idx + 1} · ${esc(m.sideName(e.n).toUpperCase())}</text>`;
+  h += elevRulers(app, k, pal);
   bb = [-70, -(H + 40), len + 70, 110];
   return { h, bb };
+}
+
+export function elevCtx(app) {
+  if (app.room) {
+    const r = app.scene.rooms.find((x) => x.item.id === app.room);
+    const n = r ? r.g.edges.length : 1;
+    return { room: app.room, edge: Math.min(app.ui.elevEdge || 0, n - 1) };
+  }
+  return { wall: app.ui.elevWall };
+}
+
+function elevRulers(app, k, pal) {
+  const ctx = elevCtx(app), F = elevFrame(app.scene, ctx);
+  if (!F) return '';
+  let h = '';
+  const show = app.p.settings.showRulers !== false;
+  const P = (an) => [F.X(an.t), -an.z];
+  for (const r of app.p.rulers || []) {
+    if (r.view !== 'elev' || !sameCtx(r.ctx, ctx)) continue;
+    const isSel = app.sel === 'ru:' + r.id;
+    if (!isSel && (!show || r.hidden)) continue;
+    let a = P(r.a), b = P(r.b);
+    const ed = app.rulerEdit;
+    if (ed && ed.id === r.id && ed.res) { const q = [ed.res.pt[0], -ed.res.pt[1]]; if (ed.which === 'a') a = q; else b = q; }
+    h += rulerSvg(a, b, Math.hypot(b[0] - a[0], b[1] - a[1]), k, pal, { id: r.id, sel: isSel, name: r.name });
+    if (ed && ed.id === r.id && ed.res) h += snapMarker([ed.res.pt[0], -ed.res.pt[1]], ed.res.lbl, k, pal);
+  }
+  if (app.view === 'elev' && app.rulerDraft) {
+    const d = app.rulerDraft, a = [d.a.pt[0], -d.a.pt[1]], b = [d.b.pt[0], -d.b.pt[1]];
+    h += rulerSvg(a, b, Math.hypot(b[0] - a[0], b[1] - a[1]), k, pal, { draft: true });
+    h += snapMarker(a, '', k, pal) + snapMarker(b, d.b.lbl, k, pal);
+  }
+  const pd = app.rulerPending;
+  if (app.view === 'elev' && pd && pd.view === 'elev') h += snapMarker([pd.pt[0], -pd.pt[1]], pd.lbl || 'Start', k, pal);
+  return h;
+}
+
+// Things a ruler end can snap to on the current elevation, in (X, z).
+export function elevTargets(app) {
+  const sc = app.scene, M = sc.M, p = app.p;
+  const ctx = elevCtx(app), F = elevFrame(sc, ctx);
+  const points = [], lines = [];
+  const pt = (X, z, lbl) => points.push({ pt: [X, z], an: { lbl }, lbl });
+  const ln = (a, b, lbl) => lines.push({ a, b, lbl, an: () => ({ lbl }) });
+  const rect = (x0, x1, z0, z1, name) => {
+    pt(x0, z0, name + ' corner'); pt(x1, z0, name + ' corner'); pt(x0, z1, name + ' corner'); pt(x1, z1, name + ' corner');
+    ln([x0, z0], [x1, z0], name + ' bottom'); ln([x0, z1], [x1, z1], name + ' top'); ln([x0, z0], [x0, z1], name + ' side'); ln([x1, z0], [x1, z1], name + ' side');
+  };
+  if (!F) return { F, ctx, points, lines };
+  if (ctx.wall) {
+    const len = F.len, fh = M.floorH, wh = M.wallH;
+    for (const X of [0, len]) { pt(X, -fh, 'Grade at corner'); pt(X, 0, 'Floor line at corner'); pt(X, wh, 'Eave at corner'); ln([X, -fh], [X, wh], 'House corner'); }
+    ln([-200, -fh], [len + 200, -fh], 'Grade'); ln([0, 0], [len, 0], 'Floor line'); ln([0, wh], [len, wh], 'Eave');
+    for (const o of sc.openings.filter((x) => x.wall === ctx.wall)) { const a = F.X(o.s), b = F.X(o.e); rect(Math.min(a, b), Math.max(a, b), o.z0, o.z1, o.item.id); }
+  } else {
+    const e = F.e, len = F.len, H = m.val(F.room.item.dims.h);
+    for (const X of [0, len]) { pt(X, 0, 'Floor at corner'); pt(X, H, 'Ceiling at corner'); ln([X, 0], [X, H], 'Room corner'); }
+    ln([0, 0], [len, 0], 'Floor'); ln([0, H], [len, H], 'Ceiling');
+    for (const ho of m.holesOnEdge(sc, e, M.ext)) {
+      const a = F.X(ho.t0), b = F.X(ho.t1), it = m.getItem(p, ho.ref);
+      rect(Math.min(a, b), Math.max(a, b), ho.z0, ho.z1, it ? it.name : 'Opening');
+    }
+    for (const so of sc.objects) {
+      const ds = so.corners.map((c) => (c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
+      if (Math.max(...ds) < -1 || Math.min(...ds) > 60) continue;
+      const xs = so.corners.map((c) => F.X((c[0] - e.a[0]) * e.u[0] + (c[1] - e.a[1]) * e.u[1]));
+      const x0 = Math.min(...xs), x1 = Math.max(...xs);
+      if (x1 < 0 || x0 > len) continue;
+      const o = so.item;
+      rect(x0, x1, o.z || 0, (o.z || 0) + o.h, o.name);
+    }
+  }
+  return { F, ctx, points, lines };
+}
+export function snapElev(app, pt, tol, from) {
+  const T = elevTargets(app);
+  const res = snapGeneric(pt, from, tol, T.points, T.lines, () => ({}));
+  res.an = { t: T.F ? T.F.T(res.pt[0]) : res.pt[0], z: res.pt[1], lbl: res.an && res.an.lbl ? res.an.lbl : res.lbl || '' };
+  res.ctx = T.ctx;
+  return res;
 }
 
 function featureOwner(app, f) { const r = m.featureRoom(app.p, f.id); return r && r.id; }
@@ -255,7 +338,59 @@ export class ElevView {
     this.pz = new PanZoom(svg, {
       insets: () => app.insets(), onView: () => this.render(),
       onTap: (e, t) => this.tap(t), onDoubleTap: (e, t) => this.pz.zoomAt(2, e.clientX, e.clientY), minS: 0.05, maxS: 30,
+      dragStart: (e, t, w) => this.dragStart(t, w), drag: (w) => this.drag(w), dragEnd: (w, cancel) => this.dragEnd(cancel),
     });
+  }
+  rulerTol() { return 14 / this.pz.s; }
+  dragStart(t, w) {
+    const app = this.app, pt = [w[0], -w[1]];
+    const hd = t.closest && t.closest('[data-handle]');
+    if (hd && app.sel && app.sel.startsWith('ru:')) {
+      const r = m.getItem(app.p, app.sel);
+      if (r && r.view === 'elev') { app.rulerEdit = { id: r.id, which: hd.getAttribute('data-handle'), res: null }; return true; }
+    }
+    if (app.tool !== 'ruler') return false;
+    const from = app.rulerPending && app.rulerPending.view === 'elev' ? app.rulerPending.pt : null;
+    this.rStart = { raw: pt, res: snapElev(app, pt, this.rulerTol(), from), target: t, moved: false };
+    return true;
+  }
+  drag(w) {
+    const app = this.app, pt = [w[0], -w[1]];
+    if (app.rulerEdit) {
+      const r = m.getItem(app.p, 'ru:' + app.rulerEdit.id);
+      const F = elevFrame(app.scene, r.ctx);
+      const oth = app.rulerEdit.which === 'a' ? r.b : r.a;
+      app.rulerEdit.res = snapElev(app, pt, this.rulerTol(), [F.X(oth.t), oth.z]);
+      this.render(); return;
+    }
+    if (!this.rStart) return;
+    const st = this.rStart;
+    if (!st.moved && Math.hypot(pt[0] - st.raw[0], pt[1] - st.raw[1]) * this.pz.s < 6) return;
+    st.moved = true; app.rulerPending = null;
+    app.rulerDraft = { a: st.res, b: snapElev(app, pt, this.rulerTol(), st.res.pt) };
+    this.render();
+  }
+  dragEnd(cancel) {
+    const app = this.app;
+    if (app.rulerEdit) {
+      const ed = app.rulerEdit; app.rulerEdit = null;
+      if (ed.res && !cancel) app.commit('Move ruler end', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r[ed.which] = { t: ed.res.an.t, z: ed.res.an.z, lbl: ed.res.an.lbl }; });
+      else this.render();
+      return;
+    }
+    if (!this.rStart) return;
+    const st = this.rStart; this.rStart = null;
+    if (cancel) { app.rulerDraft = null; this.render(); return; }
+    if (st.moved && app.rulerDraft) {
+      const d = app.rulerDraft; app.rulerDraft = null;
+      if (Math.hypot(d.b.pt[0] - d.a.pt[0], d.b.pt[1] - d.a.pt[1]) >= 0.25) app.addRuler('elev', d.a.ctx, d.a.an, d.b.an); else this.render();
+      return;
+    }
+    const rt = st.target.closest && st.target.closest('[data-ref^="ru:"]');
+    if (!app.rulerPending && rt) { app.select(rt.getAttribute('data-ref'), { keepView: true }); return; }
+    if (!app.rulerPending) { app.rulerPending = Object.assign({ view: 'elev' }, st.res); app.toast('Start set. Tap or drag to the end point.'); this.render(); return; }
+    const a = app.rulerPending; app.rulerPending = null;
+    if (Math.hypot(st.res.pt[0] - a.pt[0], st.res.pt[1] - a.pt[1]) >= 0.25) app.addRuler('elev', a.ctx, a.an, st.res.an); else this.render();
   }
   tap(t) {
     const dl = t.closest && t.closest('[data-dim]');

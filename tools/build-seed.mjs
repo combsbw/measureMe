@@ -196,11 +196,12 @@ const project = {
     note: 'Plan values come from the floor plan and quote. Every dimension starts unverified.',
     created: new Date().toISOString(), rev: 0,
   },
-  settings: { tol: 0.25, grid: 0.5, snap: true },
+  settings: { tol: 0.25, grid: 0.5, snap: true, showRulers: true },
   house: {
     id: 'house', kind: 'house', name: 'House',
     dims: {
       back: dim(L), right: dim(D), front: dim(L), left: dim(D),
+      sqA: dim(120), sqB: dim(120), sqC: dim(120), sqD: dim(120),
       diagAC: dim(r16(Math.hypot(L, D))), diagBD: dim(r16(Math.hypot(L, D))),
       floorH: dim(30), wallH: dim(112), extWall: dim(EXT),
     },
@@ -211,7 +212,7 @@ const project = {
     finish: { body: 'f:onyx', trim: 'f:onyx', accent: 'f:onyx', roof: 'f:roof', skirting: 'f:skirt', lights: 'f:coach' },
     locked: false,
   },
-  openings, structures, rooms: [], objects: [], finishes: [], appliedUpdates: [],
+  openings, structures, rooms: [], objects: [], finishes: [], rulers: [], appliedUpdates: [],
 };
 
 for (const R of rooms) {

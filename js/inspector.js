@@ -1,6 +1,7 @@
 // Details sheet for whatever is selected: lock-in measurements, checks, finishes, editing.
 import * as m from './model.js';
-import { fmtFtIn, fmtSigned } from './measure.js';
+import { fmtFtIn, fmtSigned, fmtIn } from './measure.js';
+import { rulerEnds, rulerWhere, describeAnchor, isAttached, sameCtx } from './ruler.js';
 import { openColorPicker } from './color.js';
 import { confirmModal } from './sheets.js';
 
@@ -32,6 +33,7 @@ export function kindLabel(p, it) {
   if (it.kind === 'room') return 'Room';
   if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); return ({ door: 'Interior door', double: 'Double doors', bifold: 'Bifold doors', pocket: 'Pocket door', slider: 'Sliding doors' }[it.type] || 'Opening') + (r ? ' · ' + r.name : ''); }
   if (it.kind === 'object') return (CATS.find((c) => c[0] === it.cat) || ['', 'Item'])[1] + (it.track ? ' · built-in' : '');
+  if (it.kind === 'ruler') return 'Ruler · ' + rulerWhere(p, it);
   return '';
 }
 const when = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch (e) { return ''; } };
@@ -111,6 +113,30 @@ function roomExtras(app, ref, r) {
   return h;
 }
 
+function rulerSection(app, ref, r) {
+  const E = rulerEnds(app, r);
+  const plan = r.view === 'plan';
+  const LINK = '<svg class="ic" viewBox="0 0 24 24" style="width:15px;height:15px;vertical-align:-3px"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+  const end = (lbl, an) => `<div class="check"><span>${lbl}<small>${isAttached(an) ? LINK + ' Follows it when it moves' : plan ? 'Fixed point' : 'Point on this wall'}</small></span><b style="font-size:15px;font-family:var(--font);font-weight:600;text-align:right">${esc(describeAnchor(app.p, an))}</b></div>`;
+  const comp = plan
+    ? [['Along the house', Math.abs(E.dx)], ['Back to front', Math.abs(E.dy)]]
+    : [['Along the wall', Math.abs(E.dx)], ['Height difference', Math.abs(E.dy)]];
+  const ang = plan ? (((E.ang % 180) + 180) % 180) : Math.abs(E.ang);
+  let h = `<div class="sec" style="margin-top:4px"><div style="font:700 44px/1 var(--display);letter-spacing:.01em">${fmtFtIn(E.len)}</div><p class="note">${fmtIn(E.len)} · ${plan ? 'straight line on the plan' : 'on ' + esc(rulerWhere(app.p, r))}</p></div>
+    <div class="fgrid" style="margin-top:8px">${comp.map(([l, v]) => `<div class="valbtn" style="cursor:default"><small>${l}</small>${fmtFtIn(v)}</div>`).join('')}<div class="valbtn" style="cursor:default"><small>Angle</small>${Math.round(ang * 10) / 10}°</div></div>
+    <div class="sec"><h3>Ends</h3>${end('Start', r.a)}${end('End', r.b)}</div>
+    <div class="sec"><h3>Straighten</h3><div class="chips">${plan
+      ? '<button class="chip" data-a="ru-straight" data-v="h">Along the house</button><button class="chip" data-a="ru-straight" data-v="v">Back to front</button>'
+      : '<button class="chip" data-a="ru-straight" data-v="h">Level</button><button class="chip" data-a="ru-straight" data-v="v">Plumb (vertical)</button>'}</div>
+      <p class="note">Drag the round handles on the drawing to move an end. Ends snap to walls, corners and items.</p></div>
+    <div class="toggle"><span>Show on drawing</span><span class="switch"><input type="checkbox" data-a="ru-show" ${r.hidden ? '' : 'checked'}><i></i></span></div>
+    <div class="row-btns" style="margin-top:10px">`;
+  const here = plan ? app.view === 'plan' : app.view === 'elev' && sameCtx(r.ctx, app.room ? { room: app.room, edge: app.ui.elevEdge || 0 } : { wall: app.ui.elevWall });
+  if (!here) h += `<button class="btn" data-a="ru-open">Show it</button>`;
+  h += `<button class="btn danger" data-a="ru-del">Delete ruler</button></div>`;
+  return h;
+}
+
 function valbtn(app, ref, key, label, v, state) {
   const dot = state ? `<span class="dot ${state === 'done' ? 'done' : ''}" style="display:inline-block;vertical-align:1px;margin-right:4px"></span>` : '';
   return `<button class="valbtn" data-dim="${esc(ref)}|${key}"><small>${dot}${esc(label)}</small>${fmtFtIn(v)}</button>`;
@@ -154,18 +180,29 @@ function objectSection(app, ref, o) {
   return h;
 }
 
+export function openRulerView(app, ref) {
+  const r = m.getItem(app.p, ref);
+  if (!r) return;
+  if (r.view === 'plan') { app.room = null; app.setView('plan'); app.select(ref, { fit: true }); return; }
+  if (r.ctx.room != null) { app.room = r.ctx.room; app.ui.elevEdge = r.ctx.edge; } else { app.room = null; app.ui.elevWall = r.ctx.wall; }
+  app.sel = ref;
+  app.setView('elev');
+}
+
 export function renderInspector(app, ref) {
   const p = app.p, it = m.getItem(p, ref);
   if (!it) return '';
   const st = m.status(p, ref);
   let h = `<div class="insp-head"><div><div class="eyebrow">${esc(kindLabel(p, it))}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</div>
-    <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || it.id)}</button></h2></div>
+    <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || (it.kind === 'ruler' ? 'Ruler' : it.id))}</button></h2></div>
     <div class="insp-actions">${st.state === 'plan' || st.state === 'partial' ? `<button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure</button>` : ringSvg(st)}<button class="icon-btn" data-a="close" aria-label="Close details">${X}</button></div></div>`;
   if (it.kind === 'house') h += `<p class="note">${esc(p.meta.model || '')}. Plan values come from the floor plan and quote until you measure them.</p>`;
   if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); h += `<div class="row-btns" style="margin-top:6px"><button class="btn small" data-a="sel" data-ref="rm:${r.id}">${esc(r.name)}</button><button class="btn small" data-a="view" data-v="elev" data-ref="${ref}">Wall view</button></div>`; }
   if (it.kind === 'room') {
     const [top, rest] = roomExtras(app, ref, it).split('\u0000');
     h += top + measureSection(app, ref, it) + rest;
+  } else if (it.kind === 'ruler') {
+    h += rulerSection(app, ref, it);
   } else {
     if (it.kind === 'object') h += objectSection(app, ref, it);
     h += measureSection(app, ref, it);
@@ -220,6 +257,15 @@ export function bindInspector(app, el) {
       inp.addEventListener('blur', done, { once: true });
     } else if (a === 'rot' || a === 'rotd') {
       app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); });
+    } else if (a === 'ru-del') app.deleteRuler(ref);
+    else if (a === 'ru-open') openRulerView(app, ref);
+    else if (a === 'ru-straight') {
+      const r = m.getItem(p, ref), E = rulerEnds(app, r), v = t.dataset.v;
+      app.commit('Straighten ruler', (pp) => {
+        const x = m.getItem(pp, ref);
+        if (x.view === 'plan') x.b = v === 'h' ? { x: E.b[0], y: E.a[1], lbl: 'Straightened' } : { x: E.a[0], y: E.b[1], lbl: 'Straightened' };
+        else x.b = v === 'h' ? { t: x.b.t, z: x.a.z, lbl: 'Level' } : { t: x.a.t, z: x.b.z, lbl: 'Plumb' };
+      });
     } else if (a === 'addtop') app.commit('Add top', (pp) => { const o = m.getItem(pp, ref); o.top = { color: 'f:counter', t: 1.5 }; });
     else if (a === 'rmtop') app.commit('Remove top', (pp) => { m.getItem(pp, ref).top = null; });
     else if (a === 'dup') {
@@ -246,7 +292,8 @@ export function bindInspector(app, el) {
     const ref = app.sel;
     const it = m.getItem(app.p, ref);
     if (!it) return;
-    if (a === 'opacity') app.commit('Opacity', (pp) => { m.getItem(pp, ref).opacity = +t.value; });
+    if (a === 'ru-show') app.commit(t.checked ? 'Show ruler' : 'Hide ruler', (pp) => { m.getItem(pp, ref).hidden = !t.checked; });
+    else if (a === 'opacity') app.commit('Opacity', (pp) => { m.getItem(pp, ref).opacity = +t.value; });
     else if (a === 'wire') app.commit('Wireframe', (pp) => { m.getItem(pp, ref).wire = t.checked; });
     else if (a === 'label') app.commit('Show name', (pp) => { m.getItem(pp, ref).label = t.checked; });
     else if (a === 'cat') app.commit('Type', (pp) => { m.getItem(pp, ref).cat = t.value; });

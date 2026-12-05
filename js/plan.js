@@ -3,6 +3,7 @@
 import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
+import { rulerEnds, rulerSvg, snapMarker, snapPlan, planPoint } from './ruler.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
@@ -226,6 +227,9 @@ export function drawPlan(app, s, pal, opt = {}) {
     }
   }
 
+  // rulers
+  h += planRulers(app, k, pal, sel);
+
   // selection dimensions
   if (!opt.noDims) h += selectionDims(app, s, pal);
 
@@ -246,6 +250,29 @@ export function drawPlan(app, s, pal, opt = {}) {
   return h;
 }
 
+function planRulers(app, k, pal, sel) {
+  let h = '';
+  const show = app.p.settings.showRulers !== false;
+  for (const r of app.p.rulers || []) {
+    if (r.view !== 'plan') continue;
+    const isSel = sel === 'ru:' + r.id;
+    if (!isSel && (!show || r.hidden)) continue;
+    const E = rulerEnds(app, r);
+    let a = E.a, b = E.b;
+    const ed = app.rulerEdit;
+    if (ed && ed.id === r.id && ed.res) { if (ed.which === 'a') a = ed.res.pt; else b = ed.res.pt; }
+    h += rulerSvg(a, b, Math.hypot(b[0] - a[0], b[1] - a[1]), k, pal, { id: r.id, sel: isSel, name: r.name });
+    if (ed && ed.id === r.id && ed.res) h += snapMarker(ed.res.pt, ed.res.lbl, k, pal);
+  }
+  if (app.view === 'plan' && app.rulerDraft) {
+    const d = app.rulerDraft;
+    h += rulerSvg(d.a.pt, d.b.pt, Math.hypot(d.b.pt[0] - d.a.pt[0], d.b.pt[1] - d.a.pt[1]), k, pal, { draft: true });
+    h += snapMarker(d.a.pt, '', k, pal) + snapMarker(d.b.pt, d.b.lbl, k, pal);
+  }
+  if (app.view === 'plan' && app.rulerPending && app.rulerPending.view === 'plan') h += snapMarker(app.rulerPending.pt, app.rulerPending.lbl || 'Start', k, pal);
+  return h;
+}
+
 function selectionDims(app, s, pal) {
   const p = app.p, sc = app.scene, M = sc.M;
   const sel = app.sel;
@@ -260,11 +287,18 @@ function selectionDims(app, s, pal) {
     h += dimChain(null, [0, 0], [0, 1], [-1, 0], 34, [{ t0: 0, t1: D, label: fmtDim(v(p.house, 'left')), ref: 'house', key: 'left', state: ds('house', 'left') }], s, pal);
     h += dimChain(null, [L, 0], [0, 1], [1, 0], 34, [{ t0: 0, t1: D, label: fmtDim(v(p.house, 'right')), ref: 'house', key: 'right', state: ds('house', 'right') }], s, pal);
     if (sel === 'house') {
+      const k = 1 / s;
+      const CS = { A: [[0, 0], [1, 0], [0, 1]], B: [[L, 0], [-1, 0], [0, 1]], C: [[L, D], [-1, 0], [0, -1]], D: [[0, D], [1, 0], [0, -1]] };
+      for (const [c, [o, u1, u2]] of Object.entries(CS)) {
+        const p8 = [o[0] + u1[0] * 96, o[1] + u1[1] * 96], p6 = [o[0] + u2[0] * 72, o[1] + u2[1] * 72];
+        h += `<path d="M${p8[0]} ${p8[1]}L${o[0]} ${o[1]}L${p6[0]} ${p6[1]}Z" fill="${pal.sel}" fill-opacity="0.08" stroke="${pal.sel}" stroke-width="${1.4 * k}" stroke-dasharray="${5 * k} ${3 * k}" pointer-events="none"/>`;
+        for (const q of [p8, p6]) h += `<circle cx="${q[0]}" cy="${q[1]}" r="${3 * k}" fill="${pal.sel}" pointer-events="none"/>`;
+        const len = 120, ux = (p6[0] - p8[0]) / len, uy = (p6[1] - p8[1]) / len;
+        h += dimChain(null, p8, [ux, uy], [0, 0], 0, [{ t0: 0, t1: len, label: `${c} ` + fmtDim(v(p.house, 'sq' + c)), ref: 'house', key: 'sq' + c, state: ds('house', 'sq' + c) }], s, pal);
+      }
       const len = Math.hypot(L, D);
-      h += dimChain(null, [0, 0], [L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagAC')), ref: 'house', key: 'diagAC', state: ds('house', 'diagAC') }], s, pal);
-      h += `<line x1="0" y1="0" x2="${L}" y2="${D}" stroke="${pal.muted}" stroke-width="${1 / s}" stroke-dasharray="${6 / s} ${4 / s}" pointer-events="none"/>`;
-      h += `<line x1="${L}" y1="0" x2="0" y2="${D}" stroke="${pal.muted}" stroke-width="${1 / s}" stroke-dasharray="${6 / s} ${4 / s}" pointer-events="none"/>`;
-      h += dimChain(null, [L, 0], [-L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagBD')), ref: 'house', key: 'diagBD', state: ds('house', 'diagBD') }], s, pal);
+      if (m.isMeasured(p.house.dims.diagAC)) h += dimChain(null, [0, 0], [L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagAC')), ref: 'house', key: 'diagAC', state: ds('house', 'diagAC') }], s, pal);
+      if (m.isMeasured(p.house.dims.diagBD)) h += dimChain(null, [L, 0], [-L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagBD')), ref: 'house', key: 'diagBD', state: ds('house', 'diagBD') }], s, pal);
     }
   }
   if (!sel) {
@@ -405,8 +439,19 @@ export class PlanView {
     if (ref && ref.startsWith('rm:')) { this.app.focusRoom(ref.slice(3)); return; }
     this.pz.zoomAt(2, e.clientX, e.clientY);
   }
+  rulerTol() { return 14 / this.pz.s; }
   dragStart(t, w) {
     const app = this.app;
+    const hd = t.closest && t.closest('[data-handle]');
+    if (hd && app.sel && app.sel.startsWith('ru:')) {
+      const r = m.getItem(app.p, app.sel);
+      if (r && r.view === 'plan') { app.rulerEdit = { id: r.id, which: hd.getAttribute('data-handle'), res: null }; return true; }
+    }
+    if (app.tool === 'ruler') {
+      const from = app.rulerPending && app.rulerPending.view === 'plan' ? app.rulerPending.pt : null;
+      this.rStart = { raw: w, res: snapPlan(app, w, this.rulerTol(), from), target: t, moved: false };
+      return true;
+    }
     const it = t.closest && t.closest('[data-ref]');
     if (!it) return false;
     const ref = it.getAttribute('data-ref');
@@ -418,6 +463,20 @@ export class PlanView {
     return true;
   }
   drag(w) {
+    const app0 = this.app;
+    if (app0.rulerEdit) {
+      const r = m.getItem(app0.p, 'ru:' + app0.rulerEdit.id);
+      const other = planPoint(app0.scene, app0.rulerEdit.which === 'a' ? r.b : r.a);
+      app0.rulerEdit.res = snapPlan(app0, w, this.rulerTol(), other);
+      this.render(); return;
+    }
+    if (this.rStart) {
+      const st = this.rStart;
+      if (!st.moved && m.dist(w, st.raw) * this.pz.s < 6) return;
+      st.moved = true; app0.rulerPending = null;
+      app0.rulerDraft = { a: st.res, b: snapPlan(app0, w, this.rulerTol(), st.res.pt) };
+      this.render(); return;
+    }
     if (!this.dragO) return;
     const app = this.app, { o, dx, dy } = this.dragO;
     const snap = app.p.settings.snap !== false;
@@ -426,7 +485,29 @@ export class PlanView {
     this.render();
   }
   dragEnd(cancel) {
-    const app = this.app, d = app.dragTemp;
+    const app = this.app;
+    if (app.rulerEdit) {
+      const ed = app.rulerEdit; app.rulerEdit = null;
+      if (ed.res && !cancel) app.commit('Move ruler end', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r[ed.which] = ed.res.an; });
+      else this.render();
+      return;
+    }
+    if (this.rStart) {
+      const st = this.rStart; this.rStart = null;
+      if (cancel) { app.rulerDraft = null; this.render(); return; }
+      if (st.moved && app.rulerDraft) {
+        const d = app.rulerDraft; app.rulerDraft = null;
+        if (m.dist(d.a.pt, d.b.pt) >= 0.25) app.addRuler('plan', null, d.a.an, d.b.an); else this.render();
+        return;
+      }
+      const rt = st.target.closest && st.target.closest('[data-ref^="ru:"]');
+      if (!app.rulerPending && rt) { app.select(rt.getAttribute('data-ref')); return; }
+      if (!app.rulerPending) { app.rulerPending = Object.assign({ view: 'plan' }, st.res); app.toast('Start set. Tap or drag to the end point.'); this.render(); return; }
+      const a = app.rulerPending; app.rulerPending = null;
+      if (m.dist(a.pt, st.res.pt) >= 0.25) app.addRuler('plan', null, a.an, st.res.an); else this.render();
+      return;
+    }
+    const d = app.dragTemp;
     this.dragO = null;
     app.dragTemp = null;
     if (!d || cancel) { this.render(); return; }

@@ -37,7 +37,7 @@ Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<
 ## Collections
 
 ### house
-`dims`: `back`, `right`, `front`, `left` (outside lengths), `diagAC`, `diagBD` (square check), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
+`dims`: `back`, `right`, `front`, `left` (outside lengths, the only ones required to lock the house), `sqA`…`sqD` (6-8-10 corner square checks: mark 8' along the back or front wall and 6' along the end wall from that corner, and the marks should be 10' apart), `diagAC`, `diagBD` (optional full diagonals, rarely possible over a set house), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
 `roof`: `{ pitch, eave, overhang }`. `entry`: front accent gable centered on door `F7`. `finish`: `body`, `trim`, `accent`, `roof`, `skirting`, `lights`.
 
 ### openings (exterior windows and doors)
@@ -82,6 +82,15 @@ These are **not in the starting data** at the owner's request. Add them with an 
 - `x, y` is the **center** in house coordinates. `w` runs along the object's own x axis, `d` along its y axis, `rot` turns it clockwise as seen on the plan.
 - `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item).
 
+### rulers (measurements drawn on the plan or an elevation)
+```json
+{ "id": "r1", "kind": "ruler", "name": "Sofa to TV", "view": "plan", "ctx": null,
+  "a": { "ob": "sofa1", "fu": 0, "fv": -0.5 }, "b": { "rm": "liv", "e": 3, "f": 0.5 }, "hidden": false }
+```
+- `view: "plan"` rulers run in any direction on the plan. Each end is a free point `{ x, y }`, a point on an item `{ ob, fu, fv }` (fractions of its width and depth from its center, so -0.5/0.5 are edges), or a point on a room wall `{ rm, e, f }` (fraction along wall `e`). Attached ends follow the item or wall when it moves.
+- `view: "elev"` rulers measure heights, widths and diagonals on one elevation. `ctx` is `{ "wall": "front" }` (outside) or `{ "room": "liv", "edge": 3 }` (inside). Ends are `{ t, z }`: inches along that wall from its start corner, and inches above the floor.
+- `hidden` hides one ruler. `settings.showRulers` hides or shows them all.
+
 ### finishes (paint and material library)
 ```json
 { "id": "onyx", "name": "Onyx", "brand": "Factory exterior", "code": "1011-7", "sheen": "", "hex": "#2B2E33",
@@ -113,7 +122,7 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 
 | op | fields | does |
 |---|---|---|
-| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms` or `finishes`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. |
+| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes` or `rulers`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. |
 | `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
 | `update` | `ref`, `set` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). |
 | `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
