@@ -1,0 +1,414 @@
+// Menus and full-screen sheets: lists, add item, finishes, photos, import/export, updates, settings.
+import * as m from './model.js';
+import { fmtFtIn } from './measure.js';
+import { snapshot, listSnaps, kvGet, kvSet } from './store.js';
+import { openKeypad } from './keypad.js';
+import { openColorPicker, openFinishEditor } from './color.js';
+import { applyUpdate, validateUpdate, UPDATE_SCHEMA } from './updates.js';
+import { drawPlan, palette } from './plan.js';
+import { drawElev } from './elev.js';
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
+export const APP_VERSION = '1.0.0';
+
+function sheet(title, sub, body, label) {
+  const w = document.createElement('div');
+  w.className = 'modal';
+  w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', label || title);
+  w.innerHTML = `<div class="modal-card"><div class="modal-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button class="icon-btn" data-x aria-label="Close">${XI}</button></div><div data-body>${body}</div></div>`;
+  document.getElementById('modals').appendChild(w);
+  w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('[data-x]')) w.remove(); });
+  return w;
+}
+
+export function confirmModal(title, body, ok = 'OK', danger = false) {
+  return new Promise((res) => {
+    const w = sheet(title, '', `<p style="margin:0 0 14px">${esc(body)}</p><div class="row-btns"><button class="btn" data-n>Cancel</button><button class="btn ${danger ? 'danger' : 'primary'}" data-y>${esc(ok)}</button></div>`);
+    w.addEventListener('click', (e) => {
+      if (e.target.closest('[data-y]')) { w.remove(); res(true); }
+      else if (e.target.closest('[data-n]') || e.target === w || e.target.closest('[data-x]')) { w.remove(); res(false); }
+    });
+  });
+}
+
+/* ---------- menu ---------- */
+export function openMenu(app) {
+  const t = m.totals(app.p);
+  const items = [
+    ['next', 'Measure next', `${t.dims - t.done} required measurements left`],
+    ['verify', 'All measurements', `${t.done} of ${t.dims} measured · ${t.locked} of ${t.items} items locked`],
+    ['finishes', 'Finishes and colors', `${app.p.finishes.length} in the library`],
+    ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
+    ['add', 'Add an item', 'Furniture, cabinets, appliances, coverings'],
+    ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
+    ['json', 'Export data file', 'Back up or move to another device'],
+    ['import', 'Import data or design update', 'A .json file from measureMe'],
+    ['updates', 'Design updates', 'Changes pushed to the project repo'],
+    ['snaps', 'Snapshots', 'Restore an earlier version'],
+    ['settings', 'Settings', 'Tolerance, snapping, theme'],
+    ['about', 'About measureMe', `Version ${APP_VERSION}`],
+  ];
+  const w = sheet(app.p.name, esc(app.p.meta.model || ''), items.map(([k, l, s]) => `<button class="list-item" data-k="${k}"><span></span><span>${esc(l)}<small>${esc(s)}</small></span>${CHEV}</button>`).join(''), 'Menu');
+  w.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    w.remove();
+    ({
+      next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
+      add: () => openAddItem(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
+      updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
+    })[b.dataset.k]();
+  });
+}
+
+/* ---------- measurement list ---------- */
+export async function openVerifyList(app, filter = 'todo') {
+  const { ringSvg, statusText } = await import('./inspector.js');
+  const p = app.p, t = m.totals(p);
+  const row = (ref, indent) => {
+    const it = m.getItem(p, ref), st = m.status(p, ref);
+    if (st.state === 'none') return '';
+    if (filter === 'todo' && (st.state === 'complete' || st.state === 'locked')) return '';
+    if (filter === 'locked' && st.state !== 'locked') return '';
+    return `<button class="list-item" data-ref="${esc(ref)}" ${indent ? 'style="padding-left:18px"' : ''}>${ringSvg(st)}<span>${esc(it.name)}<small>${esc(statusText(st))}${st.fails ? ` · ${st.fails} check off` : ''}</small></span><span class="n">${st.done}/${st.total}</span></button>`;
+  };
+  const sec = (title, rows) => { const r = rows.join(''); return r ? `<div class="sec"><h3>${esc(title)}</h3>${r}</div>` : ''; };
+  const M = app.scene.M;
+  let body = `<div class="row-btns" style="margin-bottom:8px"><button class="btn accent" data-next>Measure next</button>
+    ${['todo', 'all', 'locked'].map((f) => `<button class="chip" data-f="${f}" aria-pressed="${filter === f}">${{ todo: 'To do', all: 'All', locked: 'Locked' }[f]}</button>`).join('')}</div>`;
+  body += sec('House', [row('house')]);
+  for (const w of m.WALL_ORDER) {
+    const ops = p.openings.filter((o) => o.wall === w).sort((a, b) => m.spanOnLine(a.dims, M.wallLen(w)).s - m.spanOnLine(b.dims, M.wallLen(w)).s);
+    body += sec(`${m.WALLS[w].name} openings`, ops.map((o) => row('op:' + o.id)));
+  }
+  if (p.structures.length) body += sec('Outdoor', p.structures.map((s) => row('st:' + s.id)));
+  body += sec('Rooms and interior doors', p.rooms.flatMap((r) => [row('rm:' + r.id), ...(r.features || []).map((f) => row('ft:' + f.id, true))]));
+  body += sec('Built-ins', p.objects.filter((o) => o.track).map((o) => row('ob:' + o.id)));
+  if (!/list-item/.test(body.split('</div>').slice(1).join(''))) body += '<p class="empty">Nothing here.</p>';
+  const w = sheet('Measurements', `${t.done} of ${t.dims} required measured · ${t.locked} of ${t.items} items locked`, body);
+  w.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-f]');
+    if (f) { w.remove(); openVerifyList(app, f.dataset.f); return; }
+    if (e.target.closest('[data-next]')) { w.remove(); app.measureNext(); return; }
+    const r = e.target.closest('[data-ref]');
+    if (r) { w.remove(); app.select(r.dataset.ref, { fit: true, focus: /^(ft|rm):/.test(r.dataset.ref) }); }
+  });
+}
+
+/* ---------- add item ---------- */
+const PRESETS = [
+  ['Living', [['Sofa', 84, 38, 34], ['Loveseat', 64, 38, 34], ['Sectional', 112, 88, 34], ['Armchair', 34, 36, 34], ['Coffee table', 48, 24, 18], ['End table', 22, 22, 24], ['TV stand', 60, 18, 24], ['Bookcase', 36, 12, 72]]],
+  ['Bedroom', [['Queen bed', 64, 86, 24], ['King bed', 80, 86, 24], ['Full bed', 58, 80, 24], ['Twin bed', 42, 80, 24], ['Nightstand', 24, 18, 26], ['Dresser', 60, 20, 34], ['Chest', 36, 20, 48], ['Desk', 48, 24, 30]]],
+  ['Dining and kitchen', [['Dining table', 72, 40, 30], ['Round table 48"', 48, 48, 30], ['Dining chair', 18, 21, 36], ['Bar stool', 17, 17, 30], ['Base cabinet', 36, 24, 34.5, 'cabinet'], ['Upper cabinet', 36, 12, 30, 'cabinet', 54], ['Microwave', 30, 16, 17, 'appliance', 66]]],
+  ['Windows', [['Curtain panel', 52, 4, 96, 'covering'], ['Roller shade', 36, 3, 80, 'covering', 14], ['Curtain rod', 96, 4, 2, 'covering', 100], ['Valance', 40, 6, 12, 'covering', 94]]],
+  ['Other', [['TV 65"', 57, 3, 33, 'decor', 40], ['Rug 8 x 10', 96, 120, 0.5, 'decor'], ['Rug 5 x 8', 60, 96, 0.5, 'decor'], ['Office chair', 26, 26, 40], ['Plant', 18, 18, 48, 'decor'], ['Storage bin', 24, 16, 12, 'other']]],
+];
+export function openAddItem(app, roomId) {
+  const p = app.p, sc = app.scene;
+  const st = { name: 'New item', cat: 'furniture', w: 36, d: 24, h: 30, z: 0, color: '#7E95AD', room: roomId || app.room || null };
+  if (!st.room) {
+    const v = app.planView.pz.visible();
+    const r = m.roomOfPoint(p, [(v[0] + v[2]) / 2, (v[1] + v[3]) / 2]);
+    st.room = r ? r.id : 'liv';
+  }
+  const w = sheet('Add an item', 'Pick a preset or type a size. You can drag it into place after.', '', 'Add an item');
+  const body = w.querySelector('[data-body]');
+  const draw = () => {
+    body.innerHTML = `
+      <label class="field"><span>Name</span><input type="text" data-n value="${esc(st.name)}"></label>
+      ${PRESETS.map(([g, list]) => `<div class="sec"><h3>${g}</h3><div class="chips">${list.map((x, i) => `<button class="chip" data-p="${g}|${i}">${esc(x[0])}</button>`).join('')}</div></div>`).join('')}
+      <div class="sec"><h3>Size</h3><div class="fgrid">
+        ${['w', 'd', 'h', 'z'].map((k) => `<button class="valbtn" data-v="${k}"><small>${{ w: 'Width', d: 'Depth', h: 'Height', z: 'Bottom above floor' }[k]}</small>${fmtFtIn(st[k])}</button>`).join('')}</div></div>
+      <div class="sec"><h3>Room and color</h3><div class="fgrid">
+        <label class="field"><span>Room</span><select data-r>${p.rooms.map((r) => `<option value="${r.id}" ${st.room === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+        <label class="field"><span>Type</span><select data-c>${['furniture', 'cabinet', 'appliance', 'fixture', 'covering', 'decor', 'other'].map((c) => `<option ${st.cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>
+        <button class="swrow" data-color><span class="sw" style="background:${m.resolveColor(p, st.color)}"></span><span class="lbl">Color<small>${esc(m.colorLabel(p, st.color))}</small></span><span class="tag">change</span></button></div>
+      <div class="row-btns" style="margin-top:14px"><button class="btn" data-x>Cancel</button><button class="btn primary" data-add>Add to ${esc((p.rooms.find((r) => r.id === st.room) || {}).name || 'house')}</button></div>`;
+  };
+  draw();
+  body.addEventListener('input', (e) => { if (e.target.matches('[data-n]')) st.name = e.target.value; });
+  body.addEventListener('change', (e) => {
+    if (e.target.matches('[data-r]')) { st.room = e.target.value; draw(); }
+    if (e.target.matches('[data-c]')) st.cat = e.target.value;
+  });
+  body.addEventListener('click', (e) => {
+    const pr = e.target.closest('[data-p]');
+    if (pr) {
+      const [g, i] = pr.dataset.p.split('|');
+      const x = PRESETS.find((q) => q[0] === g)[1][+i];
+      Object.assign(st, { name: x[0], w: x[1], d: x[2], h: x[3], cat: x[4] || 'furniture', z: x[5] || 0 });
+      draw(); return;
+    }
+    const vb = e.target.closest('[data-v]');
+    if (vb) {
+      const k = vb.dataset.v;
+      openKeypad({ eyebrow: st.name, title: { w: 'Width', d: 'Depth', h: 'Height', z: 'Bottom above floor' }[k], plan: st[k], onSave: (v) => { st[k] = v; draw(); } });
+      return;
+    }
+    if (e.target.closest('[data-color]')) {
+      openColorPicker({ title: st.name + ' color', value: st.color, p, onPick: (v) => { st.color = v || '#7E95AD'; draw(); }, onLibraryChange: (f) => app.commit('Add finish', (pp) => pp.finishes.push(f), { quiet: true }) });
+      return;
+    }
+    if (e.target.closest('[data-add]')) {
+      const r = sc.rooms.find((x) => x.item.id === st.room);
+      const c = r ? r.g.lp : [sc.M.L / 2, sc.M.D / 2];
+      const o = m.newObject(p, { name: st.name.trim() || 'New item', cat: st.cat, w: st.w, d: st.d, h: st.h, z: st.z, color: st.color, room: st.room, x: c[0], y: c[1] + (r ? 20 : 0) });
+      w.remove();
+      app.sheet = 'peek';
+      app.commit('Add ' + o.name, (pp) => { pp.objects.push(o); });
+      app.select('ob:' + o.id, { full: false });
+      app.toast(`Added ${o.name}. Drag it into place or type exact distances.`);
+    }
+  });
+}
+
+/* ---------- finishes library ---------- */
+export function openFinishes(app) {
+  const p = app.p;
+  const body = `<div class="row-btns" style="margin-bottom:8px"><button class="btn primary" data-new>New finish</button></div>` +
+    p.finishes.map((f) => {
+      const n = m.finishUsage(p, f.id).length;
+      return `<button class="swrow" data-f="${esc(f.id)}"><span class="sw" style="background:${f.hex}"></span><span class="lbl">${esc(f.name)}<small>${esc([f.brand, f.code, f.sheen].filter(Boolean).join(' · ') || f.type)} · ${n ? `used ${n}×` : 'unused'}${f.confirmed ? ' · confirmed' : ' · to confirm'}</small></span><span class="tag">${esc(f.type)}</span></button>`;
+    }).join('');
+  const w = sheet('Finishes and colors', 'Paint, flooring, cabinets, counters, appliances. Edit one and every place that uses it updates.', body);
+  w.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f],[data-new]');
+    if (!b) return;
+    const f = b.dataset.f ? p.finishes.find((x) => x.id === b.dataset.f) : { id: '', name: '', brand: '', code: '', sheen: '', hex: '#B5AFA5', type: 'paint', note: '', confirmed: false };
+    w.remove();
+    openFinishEditor({
+      p, finish: f,
+      onSave: (nf) => {
+        app.commit('Edit finish', (pp) => {
+          if (!nf.id) { nf.id = 'f' + Date.now().toString(36); pp.finishes.push(nf); }
+          else Object.assign(pp.finishes.find((x) => x.id === nf.id), nf);
+        });
+        openFinishes(app);
+      },
+      onDelete: (df) => { app.commit('Delete finish', (pp) => { pp.finishes = pp.finishes.filter((x) => x.id !== df.id); }); openFinishes(app); },
+    });
+  });
+}
+
+/* ---------- reference photos (kept on this device only) ---------- */
+export async function loadPhotos(app) { try { app.photos = (await kvGet('photos')) || []; } catch (e) { app.photos = []; } }
+async function savePhotos(app) { await kvSet('photos', app.photos); }
+function shrink(file, max = 2000) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+export function openPhotos(app) {
+  const body = `<p class="note" style="margin:0 0 10px">Photos stay on this device and go into data exports. Use them to compare the elevation and to sample colors.</p>
+    <div class="row-btns"><label class="btn primary"><input type="file" accept="image/*" multiple hidden data-add>Add photos</label></div>
+    <div class="fgrid" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${app.photos.map((ph) => `<button data-ph="${ph.id}" style="padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface2);text-align:left"><img src="${ph.data}" alt="" style="width:100%;aspect-ratio:4/3;object-fit:cover;display:block"><span style="display:block;padding:6px 8px;font-size:13px">${esc(ph.title)}</span></button>`).join('') || '<p class="empty">No photos yet.</p>'}</div>`;
+  const w = sheet('Reference photos', '', body);
+  w.querySelector('[data-add]').addEventListener('change', async (e) => {
+    for (const f of e.target.files) { try { app.photos.push({ id: 'ph' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), title: f.name.replace(/\.[^.]+$/, ''), at: new Date().toISOString(), data: await shrink(f) }); } catch (er) { app.toast('Could not read ' + f.name); } }
+    await savePhotos(app); w.remove(); openPhotos(app);
+  });
+  w.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ph]');
+    if (!b) return;
+    const ph = app.photos.find((x) => x.id === b.dataset.ph);
+    const v = sheet(ph.title, new Date(ph.at).toLocaleString(), `<img src="${ph.data}" alt="" style="width:100%;border-radius:12px"><label class="field" style="margin-top:10px"><span>Title</span><input type="text" data-t value="${esc(ph.title)}"></label><div class="row-btns" style="margin-top:10px"><button class="btn danger" data-del>Delete photo</button><button class="btn primary" data-x>Done</button></div>`);
+    v.querySelector('[data-t]').addEventListener('change', async (ev) => { ph.title = ev.target.value; await savePhotos(app); });
+    v.querySelector('[data-del]').addEventListener('click', async () => { app.photos = app.photos.filter((x) => x !== ph); await savePhotos(app); v.remove(); w.remove(); openPhotos(app); });
+  });
+}
+
+/* ---------- export / import ---------- */
+async function saveBlob(blob, name) {
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (coarse && navigator.canShare) {
+    const file = new File([blob], name, { type: blob.type });
+    if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const stamp = () => new Date().toISOString().slice(0, 10);
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+export async function exportJSON(app) {
+  const data = Object.assign({}, app.p, { _photos: app.photos, _exported: new Date().toISOString(), _app: APP_VERSION });
+  await saveBlob(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `measureMe-${slug(app.p.name)}-${stamp()}.json`);
+}
+const EXPORT_CSS = (pal) => `.dimlab rect{fill:${pal.surface};stroke:${pal.line}}.dimlab text{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;fill:${pal.ink};text-anchor:middle;dominant-baseline:central}
+.dimlab.plan text{fill:${pal.muted};font-style:italic}.dimlab.plan rect{stroke-dasharray:2 2}.dimlab.done rect{stroke:${pal.ok}}.dimlab.warn rect{stroke:${pal.warn}}.dimline{stroke:${pal.muted};fill:none}.dimline.done{stroke:${pal.ok}}`;
+async function svgToPng(svg, W, H) {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H); x.drawImage(img, 0, 0, W, H);
+  return new Promise((res) => c.toBlob(res, 'image/png'));
+}
+export async function exportPNG(app) {
+  try {
+    if (app.view === '3d' && app.view3d) { await saveBlob(await app.view3d.png(), `measureMe-3d-${stamp()}.png`); return; }
+    const pal = palette(true);
+    let bb, inner;
+    if (app.view === 'plan') {
+      const sc = app.scene;
+      if (app.room) bb = sc.rooms.find((r) => r.item.id === app.room).g.bbox.slice(); else bb = [0, 0, sc.M.L, sc.M.D];
+      for (const st of app.room ? [] : sc.structures) { const b = m.bbox(st.corners); bb = [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.max(bb[2], b[2]), Math.max(bb[3], b[3])]; }
+      const pad = (bb[2] - bb[0]) * 0.08;
+      bb = [bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad];
+      const s = 2400 / (bb[2] - bb[0]);
+      inner = drawPlan(app, s / 2, pal);
+      return finishPng(app, bb, s, inner, pal);
+    }
+    const s0 = 2400 / 1000;
+    const first = drawElev(app, s0, pal);
+    bb = first.bb;
+    const s = 2400 / (bb[2] - bb[0]);
+    inner = drawElev(app, s / 2, pal).h;
+    return finishPng(app, bb, s, inner, pal);
+  } catch (e) { app.toast('Export failed: ' + e.message); }
+}
+async function finishPng(app, bb, s, inner, pal) {
+  const W = Math.round((bb[2] - bb[0]) * s), H0 = Math.round((bb[3] - bb[1]) * s), band = 140, H = H0 + band;
+  const k = 2 / s;
+  const t = m.totals(app.p);
+  const title = `${app.p.name}${app.room ? ' · ' + (app.p.rooms.find((r) => r.id === app.room) || {}).name : ''} · ${app.view === 'plan' ? 'Plan' : 'Elevation'}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${bb[0]} ${bb[1]} ${bb[2] - bb[0]} ${(bb[3] - bb[1]) + band / s}">
+    <style>${EXPORT_CSS(pal)}</style><rect x="${bb[0]}" y="${bb[1]}" width="${bb[2] - bb[0]}" height="${bb[3] - bb[1] + band / s}" fill="#ffffff"/>${inner}
+    <text x="${bb[0] + 24 * k}" y="${bb[3] + 30 * k}" font-size="${22 * k}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="${pal.ink}">${esc(title)}</text>
+    <text x="${bb[0] + 24 * k}" y="${bb[3] + 54 * k}" font-size="${14 * k}" font-family="Barlow, Arial, sans-serif" fill="${pal.muted}">${new Date().toLocaleDateString()} · ${t.done} of ${t.dims} measurements verified · values marked ≈ are plan estimates</text></svg>`;
+  const blob = await svgToPng(svg, W, H);
+  await saveBlob(blob, `measureMe-${app.view}-${app.room || 'house'}-${stamp()}.png`);
+}
+
+export function importFile(app) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'application/json,.json';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch (e) { app.toast('That file is not valid JSON'); return; }
+    if (data.schema === UPDATE_SCHEMA) { reviewUpdate(app, data); return; }
+    if (data.schema !== m.SCHEMA) { app.toast('That is not a measureMe file'); return; }
+    if (!(await confirmModal('Replace the project with this file?', `${data.name || 'Project'}, saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'unknown date'}. A snapshot of the current project is saved first.`, 'Replace'))) return;
+    await snapshot(app.p, 'Before import');
+    const photos = data._photos; delete data._photos; delete data._exported; delete data._app;
+    if (Array.isArray(photos)) { app.photos = photos; await kvSet('photos', photos); }
+    app.replaceProject(data, 'Import');
+    app.toast('Imported');
+  };
+  inp.click();
+}
+
+/* ---------- design updates ---------- */
+export async function checkUpdates(app, silent) {
+  let list = [];
+  try {
+    const r = await fetch('updates/index.json', { cache: 'no-store' });
+    if (r.ok) list = ((await r.json()).updates || []);
+  } catch (e) { if (!silent) app.toast('Could not reach the update list. Are you online?'); return; }
+  const applied = new Set(app.p.appliedUpdates || []);
+  const pending = list.filter((u) => !applied.has(u.id));
+  if (silent) { if (pending.length) app.toast(`${pending.length} design update${pending.length > 1 ? 's' : ''} ready`, 'Review', () => checkUpdates(app, false)); return; }
+  const body = list.length ? list.slice().reverse().map((u) => `<button class="list-item" data-u="${esc(u.file)}" ${applied.has(u.id) ? 'disabled style="opacity:.6"' : ''}><span></span><span>${esc(u.title)}<small>${esc(u.date || '')}${u.summary ? ' · ' + esc(u.summary) : ''}${applied.has(u.id) ? ' · applied' : ''}</small></span>${CHEV}</button>`).join('')
+    : '<p class="empty">No design updates yet. They appear here when one is pushed to the repo.</p>';
+  const w = sheet('Design updates', 'Updates add or adjust plan data. They never overwrite what you measured.', body);
+  w.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-u]');
+    if (!b) return;
+    try {
+      const r = await fetch('updates/' + b.dataset.u, { cache: 'no-store' });
+      const upd = await r.json();
+      w.remove(); reviewUpdate(app, upd);
+    } catch (er) { app.toast('Could not load that update'); }
+  });
+}
+export async function reviewUpdate(app, upd) {
+  const errs = validateUpdate(upd);
+  if (errs.length) { sheet('This update has problems', '', `<p class="note">${errs.map(esc).join('<br>')}</p>`); return; }
+  const ops = upd.ops.map((o) => `${o.op}${o.collection ? ' ' + o.collection : ''}${o.ref ? ' ' + o.ref : ''}${o.item && o.item.name ? ' · ' + o.item.name : ''}`);
+  const w = sheet(upd.title || upd.id, esc(upd.summary || ''), `<p class="note" style="margin:0 0 8px">${upd.ops.length} change${upd.ops.length > 1 ? 's' : ''}. A snapshot is saved first, and measured values are kept.</p>
+    <details><summary class="note">Show the changes</summary><p class="note">${ops.map(esc).join('<br>')}</p></details>
+    <div class="row-btns" style="margin-top:12px"><button class="btn" data-x>Not now</button><button class="btn primary" data-apply>Apply update</button></div>`);
+  w.querySelector('[data-apply]').addEventListener('click', async () => {
+    w.remove();
+    await snapshot(app.p, 'Before ' + (upd.title || upd.id));
+    const copy = JSON.parse(JSON.stringify(app.p));
+    let res;
+    try { res = applyUpdate(copy, upd); } catch (e) { app.toast('Update failed: ' + e.message); return; }
+    app.replaceProject(copy, upd.title || 'Design update');
+    sheet('Update applied', '', `<p>${res.applied.length} applied${res.skipped.length ? `, ${res.skipped.length} skipped` : ''}.</p>${res.skipped.length ? `<p class="note">${res.skipped.map(esc).join('<br>')}</p>` : ''}<div class="row-btns" style="margin-top:10px"><button class="btn primary" data-x>Done</button></div>`);
+  });
+}
+
+/* ---------- snapshots ---------- */
+export async function openSnaps(app) {
+  const snaps = await listSnaps();
+  const body = `<div class="row-btns" style="margin-bottom:8px"><button class="btn primary" data-save>Save a snapshot now</button></div>` +
+    (snaps.length ? snaps.map((s) => `<button class="list-item" data-id="${s.id}"><span></span><span>${esc(s.label)}<small>${new Date(s.at).toLocaleString()} · rev ${s.rev}</small></span><span class="n">Restore</span></button>`).join('') : '<p class="empty">No snapshots yet.</p>');
+  const w = sheet('Snapshots', 'Saved on this device. One is taken every 10 minutes of editing and before imports and updates.', body);
+  w.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-save]')) { await snapshot(app.p, 'Saved by hand'); w.remove(); openSnaps(app); app.toast('Snapshot saved'); return; }
+    const b = e.target.closest('[data-id]');
+    if (!b) return;
+    const s = snaps.find((x) => String(x.id) === b.dataset.id);
+    if (await confirmModal('Restore this snapshot?', `${s.label}, ${new Date(s.at).toLocaleString()}. The current project is saved as a snapshot first.`, 'Restore')) {
+      await snapshot(app.p, 'Before restore');
+      w.remove();
+      app.replaceProject(JSON.parse(JSON.stringify(s.data)), 'Restore snapshot');
+    }
+  });
+}
+
+/* ---------- settings and about ---------- */
+export function openSettings(app) {
+  const p = app.p, s = p.settings;
+  const tol = [[1 / 16, '1/16"'], [1 / 8, '1/8"'], [0.25, '1/4"'], [0.5, '1/2"'], [1, '1"']];
+  const grid = [[0, 'Off'], [0.25, '1/4"'], [0.5, '1/2"'], [1, '1"'], [6, '6"'], [12, '12"']];
+  const body = `
+    <div class="sec"><h3>Check tolerance</h3><div class="chips">${tol.map(([v, l]) => `<button class="chip" data-tol="${v}" aria-pressed="${s.tol === v}">${l}</button>`).join('')}</div>
+      <p class="note">How far corner + width + corner can be from the wall length before a check is flagged.</p></div>
+    <div class="sec"><h3>Snapping when you move items</h3>
+      <div class="toggle"><span>Snap to walls and items</span><span class="switch"><input type="checkbox" data-snap ${s.snap !== false ? 'checked' : ''}><i></i></span></div>
+      <div class="chips" style="margin-top:8px"><span class="ctx-label">Grid</span>${grid.map(([v, l]) => `<button class="chip" data-grid="${v}" aria-pressed="${(s.grid || 0) === v}">${l}</button>`).join('')}</div></div>
+    <div class="sec"><h3>Theme</h3><div class="chips">${['system', 'light', 'dark'].map((t) => `<button class="chip" data-theme="${t}" aria-pressed="${app.ui.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
+    <div class="sec"><h3>Project</h3><label class="field"><span>Name</span><input type="text" data-name value="${esc(p.name)}"></label>
+      <div class="row-btns" style="margin-top:10px"><button class="btn danger" data-reset>Start over from the plan</button></div></div>`;
+  const w = sheet('Settings', '', body);
+  w.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.tol) app.commit('Tolerance', (pp) => { pp.settings.tol = +b.dataset.tol; });
+    else if (b.dataset.grid) app.commit('Grid', (pp) => { pp.settings.grid = +b.dataset.grid; });
+    else if (b.dataset.theme) { app.ui.theme = b.dataset.theme; const { applyTheme } = await import('./app.js'); applyTheme(); app.render(); }
+    else if (b.hasAttribute('data-reset')) {
+      if (!(await confirmModal('Start over from the plan?', 'Every measurement, item and color change is cleared. A snapshot is saved first, so you can restore it.', 'Start over', true))) return;
+      await snapshot(app.p, 'Before start over');
+      const seed = await app.fetchSeed();
+      w.remove(); app.replaceProject(seed, 'Start over'); return;
+    } else return;
+    if (b.dataset.tol || b.dataset.grid || b.dataset.theme) { w.remove(); openSettings(app); }
+  });
+  w.querySelector('[data-snap]').addEventListener('change', (e) => app.commit('Snap', (pp) => { pp.settings.snap = e.target.checked; }));
+  w.querySelector('[data-name]').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v) app.commit('Rename project', (pp) => { pp.name = v; }); });
+}
+export async function openAbout(app) {
+  let est = '';
+  try { const q = await navigator.storage.estimate(); est = `${(q.usage / 1048576).toFixed(1)} MB used on this device`; } catch (e) { /* ignore */ }
+  const sw = 'serviceWorker' in navigator && navigator.serviceWorker.controller ? 'Ready to work offline' : 'Offline support starts after the next load';
+  sheet('About measureMe', `Version ${APP_VERSION}`, `
+    <p>Measure the house, check each number against the plan, and lock it in. Then plan rooms, finishes and furniture at true scale.</p>
+    <p class="note"><b>Entering lengths.</b> One number is inches, two numbers are feet and inches, and a fraction goes last: 75 5/8 and 6 3 5/8 are the same. Values marked ≈ are plan estimates until you measure them.</p>
+    <p class="note"><b>Lock-in.</b> Each window or door needs both corner distances and its width, so the three add up to the wall. When everything for an item is in, lock it to protect the numbers.</p>
+    <p class="note"><b>Your data</b> lives on this device in the browser's storage. Export a data file now and then as a backup. ${esc(est)}. ${esc(sw)}.</p>`);
+}

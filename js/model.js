@@ -1,0 +1,609 @@
+// measureMe data model. Pure functions, no DOM, so they run in Node too.
+// Coordinates: inches. x runs along the house from the left end wall (A–D),
+// y runs from the back wall (A–B) toward the front, z is up from the finished floor.
+// Corners: A back-left, B back-right, C front-right, D front-left.
+
+export const SCHEMA = 'measureme/1';
+
+export const WALLS = {
+  back:  { key: 'back',  a: 'A', b: 'B', name: 'Back wall' },
+  right: { key: 'right', a: 'B', b: 'C', name: 'Right end wall' },
+  front: { key: 'front', a: 'D', b: 'C', name: 'Front wall' },
+  left:  { key: 'left',  a: 'A', b: 'D', name: 'Left end wall' },
+};
+export const WALL_ORDER = ['back', 'right', 'front', 'left'];
+export const OUT = { back: [0, -1], right: [1, 0], front: [0, 1], left: [-1, 0] };
+
+export const val = (d) => (d == null ? null : d.val != null ? d.val : d.plan);
+export const isMeasured = (d) => !!d && d.val != null;
+export const dim = (plan) => ({ plan, val: null, at: null });
+
+/* ---------------- refs ---------------- */
+export function refOf(it) {
+  switch (it.kind) {
+    case 'house': return 'house';
+    case 'opening': return 'op:' + it.id;
+    case 'structure': return 'st:' + it.id;
+    case 'room': return 'rm:' + it.id;
+    case 'feature': return 'ft:' + it.id;
+    case 'object': return 'ob:' + it.id;
+  }
+  return null;
+}
+export function getItem(p, ref) {
+  if (!ref) return null;
+  if (ref === 'house') return p.house;
+  const i = ref.indexOf(':');
+  const t = ref.slice(0, i), id = ref.slice(i + 1);
+  if (t === 'op') return p.openings.find((o) => o.id === id) || null;
+  if (t === 'st') return p.structures.find((o) => o.id === id) || null;
+  if (t === 'rm') return p.rooms.find((o) => o.id === id) || null;
+  if (t === 'ob') return p.objects.find((o) => o.id === id) || null;
+  if (t === 'ft') {
+    for (const r of p.rooms) { const f = (r.features || []).find((x) => x.id === id); if (f) return f; }
+  }
+  return null;
+}
+export function featureRoom(p, fid) {
+  return p.rooms.find((r) => (r.features || []).some((f) => f.id === fid)) || null;
+}
+export function itemName(p, ref) {
+  const it = getItem(p, ref);
+  if (!it) return '';
+  return it.name || it.id;
+}
+
+/* ---------------- geometry helpers ---------------- */
+export function polyArea(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return s / 2;
+}
+export function bbox(pts) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+  return [x0, y0, x1, y1];
+}
+export function pointInPoly(pt, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const mul = (a, k) => [a[0] * k, a[1] * k];
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/* ---------------- house ---------------- */
+export function houseM(p) {
+  const d = p.house.dims;
+  const mean = (a, b) => (a.val != null && b.val != null ? (a.val + b.val) / 2 : a.val != null ? a.val : b.val != null ? b.val : a.plan);
+  const L = mean(d.back, d.front), D = mean(d.left, d.right);
+  return {
+    L, D,
+    ext: val(d.extWall), floorH: val(d.floorH), wallH: val(d.wallH),
+    wallLen: (w) => val(d[w]),
+    corner: (k) => ({ A: [0, 0], B: [L, 0], C: [L, D], D: [0, D] }[k]),
+  };
+}
+export function wallPoint(M, w, s) {
+  if (w === 'back') return [s, 0];
+  if (w === 'right') return [M.L, s];
+  if (w === 'front') return [s, M.D];
+  return [0, s];
+}
+export function wallOutPoint(M, w, s, q) {
+  if (w === 'back') return [s, -q];
+  if (w === 'right') return [M.L + q, s];
+  if (w === 'front') return [s, M.D + q];
+  return [-q, s];
+}
+export const wallDir = (w) => (w === 'back' || w === 'front' ? [1, 0] : [0, 1]);
+
+// Span along a line from its start corner, from the three lock-in measurements.
+export function spanOnLine(dims, len, kA = 'fromA', kB = 'fromB', kW = 'width') {
+  const w = val(dims[kW]);
+  let s;
+  if (dims[kA] && dims[kA].val != null) s = dims[kA].val;
+  else if (dims[kB] && dims[kB].val != null) s = len - dims[kB].val - w;
+  else s = dims[kA] ? dims[kA].plan : 0;
+  const all = isMeasured(dims[kA]) && isMeasured(dims[kW]) && isMeasured(dims[kB]);
+  const closure = all ? dims[kA].val + dims[kW].val + dims[kB].val - len : null;
+  return { s, w, e: s + w, closure };
+}
+
+/* ---------------- rooms ---------------- */
+// Rooms hang off a house corner, so measuring the house moves them with it.
+export function roomAnchor(p, room, M = houseM(p)) {
+  const an = room.anchor;
+  if (Array.isArray(an)) return an.slice();
+  const c = M.corner(an.c);
+  const ex = p.house.dims.extWall;
+  const dExt = ex && ex.val != null ? ex.val - ex.plan : 0;
+  const s = an.ext || [0, 0];
+  return [c[0] + an.dx + s[0] * dExt, c[1] + an.dy + s[1] * dExt];
+}
+export function roomGeom(p, room, M) {
+  const start = roomAnchor(p, room, M);
+  const pts = [start.slice()];
+  const edges = [];
+  let x = start[0], y = start[1];
+  room.edges.forEach((e, i) => {
+    const len = val(room.dims['e' + i]);
+    const r = (e.dir * Math.PI) / 180;
+    const u = [Math.cos(r), Math.sin(r)];
+    const a = [x, y];
+    x += u[0] * len; y += u[1] * len;
+    edges.push({ i, a, b: [x, y], u, len, type: e.type });
+    if (i < room.edges.length - 1) pts.push([x, y]);
+  });
+  const closure = [x - start[0], y - start[1]];
+  const A = polyArea(pts);
+  for (const e of edges) e.n = A > 0 ? [-e.u[1], e.u[0]] : [e.u[1], -e.u[0]];
+  const bb = bbox(pts);
+  const lp = room.lp ? add(start, room.lp) : [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2];
+  return { pts, edges, closure, closureLen: Math.hypot(closure[0], closure[1]), area: Math.abs(A), bbox: bb, lp };
+}
+
+export function sideName(n) {
+  // n is the inward normal; the wall sits on the opposite side
+  const o = [-n[0], -n[1]];
+  if (Math.abs(o[0]) < 0.2) return o[1] < 0 ? 'back side' : 'front side';
+  if (Math.abs(o[1]) < 0.2) return o[0] < 0 ? 'left-end side' : 'right-end side';
+  return 'angled';
+}
+
+/* ---------------- objects ---------------- */
+export function objCorners(o) {
+  const r = ((o.rot || 0) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const hw = o.w / 2, hd = o.d / 2;
+  return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([u, v]) => [o.x + u * c - v * s, o.y + u * s + v * c]);
+}
+export function objBox(o) { return bbox(objCorners(o)); }
+export function roomOfPoint(p, pt) {
+  const M = houseM(p);
+  for (const r of p.rooms) { if (pointInPoly(pt, roomGeom(p, r, M).pts)) return r; }
+  return null;
+}
+function objRoomBox(p, o) {
+  const r = o.room ? p.rooms.find((x) => x.id === o.room) : null;
+  if (r) return roomGeom(p, r).bbox;
+  const M = houseM(p);
+  return [M.ext, M.ext, M.L - M.ext, M.D - M.ext];
+}
+// Keep tracked-object dims in step with geometry (plan side only)
+export function syncObjDims(p, o) {
+  if (!o.track || !o.dims) return;
+  const bb = objBox(o), rb = objRoomBox(p, o);
+  const set = (k, v) => { if (o.dims[k]) o.dims[k].plan = Math.round(v * 16) / 16; };
+  set('w', o.w); set('d', o.d); set('h', o.h); set('z', o.z || 0);
+  set('offL', bb[0] - rb[0]); set('offB', bb[1] - rb[1]);
+}
+export function makeTracked(p, o) {
+  o.track = true;
+  o.dims = o.dims || { w: dim(o.w), d: dim(o.d), h: dim(o.h), z: dim(o.z || 0), offL: dim(0), offB: dim(0) };
+  syncObjDims(p, o);
+}
+function applyObjDim(p, o, key) {
+  const d = o.dims[key];
+  const v = val(d);
+  if (key === 'w' || key === 'd' || key === 'h') o[key] = v;
+  else if (key === 'z') o.z = v;
+  else if (key === 'offL' || key === 'offB') {
+    const bb = objBox(o), rb = objRoomBox(p, o);
+    if (key === 'offL') o.x += rb[0] + v - bb[0];
+    else o.y += rb[1] + v - bb[1];
+  }
+  syncObjDims(p, o);
+}
+
+/* ---------------- slots (lock-in measurements) ---------------- */
+export function slots(p, ref) {
+  const it = getItem(p, ref);
+  if (!it) return [];
+  const S = (key, label, req, group, hint) => ({ key, label, req, group, hint });
+  if (it.kind === 'house') {
+    return [
+      S('back', 'Back wall, corner A to B', true, 'Footprint', 'Outside face to outside face'),
+      S('right', 'Right end, corner B to C', true, 'Footprint', 'Outside face to outside face'),
+      S('front', 'Front wall, corner D to C', true, 'Footprint', 'Outside face to outside face'),
+      S('left', 'Left end, corner A to D', true, 'Footprint', 'Outside face to outside face'),
+      S('diagAC', 'Diagonal, corner A to C', true, 'Square check', 'Both diagonals match when the box is square'),
+      S('diagBD', 'Diagonal, corner B to D', true, 'Square check'),
+      S('floorH', 'Grade to finished floor', false, 'Elevation', 'At the front door'),
+      S('wallH', 'Floor to eave', false, 'Elevation', 'Outside, floor line to underside of eave'),
+      S('extWall', 'Exterior wall thickness', false, 'Construction', 'Inside drywall face to outside siding face, at a door jamb'),
+    ];
+  }
+  if (it.kind === 'opening') {
+    const W = WALLS[it.wall];
+    const door = it.type !== 'window';
+    const out = [
+      S('fromA', `Corner ${W.a} to near edge`, true, 'Position', `Along the ${W.name.toLowerCase()}, outside`),
+      S('width', door ? 'Inside width of opening' : 'Window width', true, 'Position', door ? 'Jamb to jamb' : 'Outside edge of frame to edge of frame'),
+      S('fromB', `Corner ${W.b} to far edge`, true, 'Position', `Along the ${W.name.toLowerCase()}, outside`),
+      S('height', door ? 'Opening height' : 'Window height', true, 'Elevation'),
+    ];
+    if (!door) out.push(S('sill', 'Floor to sill', true, 'Elevation', 'Inside, finished floor to top of sill'));
+    if (!door) {
+      out.push(S('inW', 'Inside trim width', false, 'Inside trim (for coverings)', 'Outside edge of casing to edge'));
+      out.push(S('inH', 'Inside trim height', false, 'Inside trim (for coverings)'));
+    }
+    return out.filter((s) => it.dims[s.key]);
+  }
+  if (it.kind === 'structure') {
+    const W = WALLS[it.wall];
+    const out = [
+      S('fromA', `Corner ${W.a} to near edge`, true, 'Position'),
+      S('width', 'Width along the wall', true, 'Size'),
+      S('fromB', `Corner ${W.b} to far edge`, true, 'Position'),
+      S('depth', 'Depth out from the house', true, 'Size'),
+      S('out', 'House wall to near edge', (it.dims.out && it.dims.out.plan > 0) || false, 'Position'),
+      S('height', 'Top above grade', false, 'Elevation'),
+    ];
+    return out.filter((s) => it.dims[s.key] && !(s.key === 'out' && it.dims.out.plan === 0 && !isMeasured(it.dims.out)));
+  }
+  if (it.kind === 'room') {
+    const g = roomGeom(p, it);
+    const out = g.edges.map((e) => {
+      const open = e.type === 'open';
+      const lbl = `Wall ${e.i + 1}, ${sideName(e.n)}` + (open ? ' (open, no wall)' : '');
+      return S('e' + e.i, lbl, !open, 'Walls', `Corner ${e.i + 1} to corner ${((e.i + 1) % g.edges.length) + 1}, finished face to face`);
+    });
+    out.push(S('h', 'Ceiling height', true, 'Height', 'Finished floor to ceiling'));
+    return out;
+  }
+  if (it.kind === 'feature') {
+    const room = featureRoom(p, it.id);
+    const n = room ? room.edges.length : 1;
+    const s0 = it.edge + 1, s1 = ((it.edge + 1) % n) + 1;
+    return [
+      S('fromStart', `Corner ${s0} to near jamb`, true, 'Position'),
+      S('width', 'Opening width', true, 'Position', 'Jamb to jamb'),
+      S('fromEnd', `Corner ${s1} to far jamb`, true, 'Position'),
+      S('height', 'Opening height', true, 'Elevation'),
+    ];
+  }
+  if (it.kind === 'object') {
+    if (!it.track || !it.dims) return [];
+    return [
+      S('w', 'Width', true, 'Size'), S('d', 'Depth', true, 'Size'), S('h', 'Height', true, 'Size'),
+      S('z', 'Bottom above floor', false, 'Size'),
+      S('offL', 'Left-end side wall to item', true, 'Position', 'Room face to the nearest edge of the item'),
+      S('offB', 'Back side wall to item', true, 'Position', 'Room face to the nearest edge of the item'),
+    ];
+  }
+  return [];
+}
+
+export function status(p, ref) {
+  const it = getItem(p, ref);
+  const sl = slots(p, ref);
+  if (!it || !sl.length) return { state: 'none', done: 0, total: 0 };
+  const req = sl.filter((s) => s.req);
+  const done = req.filter((s) => isMeasured(it.dims[s.key])).length;
+  const any = sl.some((s) => isMeasured(it.dims[s.key]));
+  const fails = checks(p, ref).filter((c) => c.ok === false).length;
+  const state = it.locked ? 'locked' : done === req.length && req.length ? 'complete' : any ? 'partial' : 'plan';
+  return { state, done, total: req.length, fails };
+}
+
+/* ---------------- checks ---------------- */
+export function checks(p, ref) {
+  const it = getItem(p, ref);
+  if (!it) return [];
+  const tol = (p.settings && p.settings.tol) || 0.25;
+  const out = [];
+  const mk = (label, diff, note) => out.push({ label, diff, ok: Math.abs(diff) <= tol + 1e-9, note });
+  if (it.kind === 'house') {
+    const d = it.dims;
+    if (isMeasured(d.back) && isMeasured(d.front)) mk('Back vs front wall', d.back.val - d.front.val);
+    if (isMeasured(d.left) && isMeasured(d.right)) mk('Left vs right end', d.left.val - d.right.val);
+    if (isMeasured(d.diagAC) && isMeasured(d.diagBD)) mk('Diagonals match (square)', d.diagAC.val - d.diagBD.val);
+    const all = ['back', 'front', 'left', 'right', 'diagAC'].every((k) => isMeasured(d[k]));
+    if (all) {
+      const M = houseM(p);
+      mk('Diagonal vs sides', d.diagAC.val - Math.hypot(M.L, M.D), 'Measured diagonal minus the diagonal the sides predict');
+    }
+  } else if (it.kind === 'opening' || it.kind === 'structure') {
+    const M = houseM(p);
+    const len = M.wallLen(it.wall);
+    const sp = spanOnLine(it.dims, len);
+    if (sp.closure != null) {
+      const wallM = isMeasured(p.house.dims[it.wall]);
+      mk(wallM ? 'Corner + width + corner = wall' : 'Corner + width + corner = wall (plan length)', sp.closure,
+        wallM ? null : 'Measure the wall for a true check');
+    }
+  } else if (it.kind === 'feature') {
+    const room = featureRoom(p, it.id);
+    if (room) {
+      const e = roomGeom(p, room).edges[it.edge];
+      const sp = spanOnLine(it.dims, e.len, 'fromStart', 'fromEnd');
+      if (sp.closure != null) mk('Corner + width + corner = wall', sp.closure, isMeasured(room.dims['e' + it.edge]) ? null : 'Measure the wall for a true check');
+    }
+  } else if (it.kind === 'room') {
+    const all = it.edges.every((e, i) => isMeasured(it.dims['e' + i]));
+    if (all) mk('Walls close the room', roomGeom(p, it).closureLen, 'Gap left after walking all the walls');
+  }
+  return out;
+}
+
+/* ---------------- mutations ---------------- */
+// Run a change and carry each room's objects along if the room moved.
+export function followRooms(p, fn) {
+  const M0 = houseM(p);
+  const before = new Map(p.rooms.map((r) => [r.id, roomAnchor(p, r, M0)]));
+  const res = fn();
+  const M1 = houseM(p);
+  for (const r of p.rooms) {
+    const a0 = before.get(r.id), a1 = roomAnchor(p, r, M1);
+    if (!a0) continue;
+    const dx = a1[0] - a0[0], dy = a1[1] - a0[1];
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) continue;
+    for (const o of p.objects) if (o.room === r.id) { o.x += dx; o.y += dy; syncObjDims(p, o); }
+  }
+  return res;
+}
+export function setMeasure(p, ref, key, inches, note) {
+  return followRooms(p, () => setMeasureRaw(p, ref, key, inches, note));
+}
+function setMeasureRaw(p, ref, key, inches, note) {
+  const it = getItem(p, ref);
+  if (!it || !it.dims || !it.dims[key]) throw new Error('No such measurement');
+  if (it.locked) throw new Error('Unlock this item first');
+  const d = it.dims[key];
+  d.hist = d.hist || [];
+  if (d.val != null) d.hist.push({ v: d.val, at: d.at });
+  if (d.hist.length > 20) d.hist.shift();
+  d.val = inches;
+  d.at = new Date().toISOString();
+  if (note) d.note = note;
+  if (it.kind === 'object') applyObjDim(p, it, key);
+  touch(p);
+}
+export function clearMeasure(p, ref, key) {
+  return followRooms(p, () => clearMeasureRaw(p, ref, key));
+}
+function clearMeasureRaw(p, ref, key) {
+  const it = getItem(p, ref);
+  if (!it || it.locked) return;
+  const d = it.dims[key];
+  if (d.val != null) { d.hist = d.hist || []; d.hist.push({ v: d.val, at: d.at, cleared: new Date().toISOString() }); }
+  d.val = null; d.at = null;
+  if (it.kind === 'object') applyObjDim(p, it, key);
+  touch(p);
+}
+export function setLock(p, ref, on) {
+  const it = getItem(p, ref);
+  if (!it) return;
+  it.locked = !!on;
+  it.lockedAt = on ? new Date().toISOString() : null;
+  touch(p);
+}
+export function touch(p) {
+  p.meta = p.meta || {};
+  p.meta.rev = (p.meta.rev || 0) + 1;
+  p.meta.updated = new Date().toISOString();
+}
+
+/* ---------------- measure queue ---------------- */
+export function allRefs(p) {
+  const refs = ['house'];
+  const M = houseM(p);
+  for (const w of WALL_ORDER) {
+    p.openings.filter((o) => o.wall === w)
+      .sort((a, b) => spanOnLine(a.dims, M.wallLen(w)).s - spanOnLine(b.dims, M.wallLen(w)).s)
+      .forEach((o) => refs.push('op:' + o.id));
+  }
+  p.structures.forEach((s) => refs.push('st:' + s.id));
+  p.rooms.forEach((r) => {
+    refs.push('rm:' + r.id);
+    (r.features || []).forEach((f) => refs.push('ft:' + f.id));
+  });
+  p.objects.filter((o) => o.track).forEach((o) => refs.push('ob:' + o.id));
+  return refs;
+}
+export function queue(p) {
+  const out = [];
+  for (const ref of allRefs(p)) {
+    const it = getItem(p, ref);
+    if (it.locked) continue;
+    for (const s of slots(p, ref)) if (s.req && !isMeasured(it.dims[s.key])) out.push({ ref, key: s.key });
+  }
+  return out;
+}
+export function nextInItem(p, ref, afterKey) {
+  const it = getItem(p, ref);
+  const sl = slots(p, ref).filter((s) => s.req);
+  const i = sl.findIndex((s) => s.key === afterKey);
+  const rest = sl.slice(i + 1).concat(sl.slice(0, Math.max(i, 0)));
+  const nx = rest.find((s) => !isMeasured(it.dims[s.key]));
+  return nx ? nx.key : null;
+}
+export function totals(p) {
+  let dims = 0, done = 0, items = 0, locked = 0;
+  for (const ref of allRefs(p)) {
+    const st = status(p, ref);
+    if (st.state === 'none') continue;
+    items++; dims += st.total; done += st.done;
+    if (st.state === 'locked') locked++;
+  }
+  return { dims, done, items, locked };
+}
+
+/* ---------------- finishes and colors ---------------- */
+export const SURFACES = {
+  house: [['body', 'Siding (body)'], ['trim', 'Trim and fascia'], ['accent', 'Entry accent (lap siding)'], ['roof', 'Roof'], ['skirting', 'Skirting'], ['lights', 'Coach lights']],
+  door: [['door', 'Door'], ['frame', 'Frame and trim']],
+  window: [['frame', 'Frame'], ['trim', 'Inside trim'], ['glass', 'Glass']],
+  structure: [['surface', 'Surface']],
+  room: [['walls', 'Walls'], ['ceiling', 'Ceiling'], ['floor', 'Floor'], ['trim', 'Trim and baseboard']],
+  feature: [['door', 'Door'], ['trim', 'Casing']],
+  object: [['color', 'Body'], ['top', 'Top']],
+};
+export function surfacesFor(it) {
+  if (it.kind === 'opening') return it.type === 'window' ? SURFACES.window : SURFACES.door;
+  return SURFACES[it.kind] || [];
+}
+export function finishById(p, id) { return (p.finishes || []).find((f) => f.id === id) || null; }
+export function resolveColor(p, ref, fallback = '#999999') {
+  if (!ref) return fallback;
+  if (typeof ref === 'string' && ref.startsWith('f:')) { const f = finishById(p, ref.slice(2)); return f ? f.hex : fallback; }
+  return ref;
+}
+export function colorLabel(p, ref) {
+  if (!ref) return 'Not set';
+  if (ref.startsWith('f:')) { const f = finishById(p, ref.slice(2)); return f ? f.name : 'Missing finish'; }
+  return ref.toUpperCase();
+}
+export function getSurface(it, key) {
+  if (it.kind === 'object') return key === 'top' ? (it.top ? it.top.color : null) : it.color;
+  return it.finish ? it.finish[key] : null;
+}
+export function setSurface(p, it, key, ref) {
+  if (it.kind === 'object') {
+    if (key === 'top') { if (!ref) it.top = null; else it.top = Object.assign({ t: 1.5 }, it.top || {}, { color: ref }); }
+    else it.color = ref;
+  } else { it.finish = it.finish || {}; it.finish[key] = ref; }
+  touch(p);
+}
+export function wallColorRef(p, room, edgeIdx) {
+  const e = room.edges[edgeIdx];
+  return (e && e.finish) || (room.finish && room.finish.walls) || 'f:wall';
+}
+export function finishUsage(p, fid) {
+  const ref = 'f:' + fid, uses = [];
+  const chk = (it, label) => { for (const [k, v] of Object.entries(it.finish || {})) if (v === ref) uses.push(label + ' · ' + k); };
+  chk(p.house, 'House');
+  p.openings.forEach((o) => chk(o, o.name));
+  p.structures.forEach((s) => chk(s, s.name));
+  p.rooms.forEach((r) => {
+    chk(r, r.name);
+    r.edges.forEach((e, i) => { if (e.finish === ref) uses.push(`${r.name} · wall ${i + 1}`); });
+    (r.features || []).forEach((f) => chk(f, f.name));
+  });
+  p.objects.forEach((o) => { if (o.color === ref) uses.push(o.name); if (o.top && o.top.color === ref) uses.push(o.name + ' · top'); });
+  return uses;
+}
+
+/* ---------------- derived scene for views ---------------- */
+export function derive(p) {
+  const M = houseM(p);
+  const openings = p.openings.map((op) => {
+    const len = M.wallLen(op.wall);
+    const sp = spanOnLine(op.dims, len);
+    const h = val(op.dims.height), sill = op.type === 'window' ? val(op.dims.sill) : 0;
+    return { item: op, ref: 'op:' + op.id, wall: op.wall, len, ...sp, a: wallPoint(M, op.wall, sp.s), b: wallPoint(M, op.wall, sp.e), z0: sill, z1: sill + h };
+  });
+  const structures = p.structures.map((st) => {
+    const len = M.wallLen(st.wall);
+    const sp = spanOnLine(st.dims, len);
+    const o = val(st.dims.out) || 0, dd = val(st.dims.depth);
+    const corners = [wallOutPoint(M, st.wall, sp.s, o), wallOutPoint(M, st.wall, sp.e, o), wallOutPoint(M, st.wall, sp.e, o + dd), wallOutPoint(M, st.wall, sp.s, o + dd)];
+    return { item: st, ref: 'st:' + st.id, ...sp, o, d: dd, corners, top: val(st.dims.height) };
+  });
+  const rooms = p.rooms.map((r) => ({ item: r, ref: 'rm:' + r.id, g: roomGeom(p, r, M) }));
+  const features = [];
+  rooms.forEach(({ item: r, g }) => {
+    (r.features || []).forEach((f) => {
+      const e = g.edges[f.edge];
+      if (!e) return;
+      const sp = spanOnLine(f.dims, e.len, 'fromStart', 'fromEnd');
+      features.push({ item: f, ref: 'ft:' + f.id, room: r, edge: e, ...sp, a: add(e.a, mul(e.u, sp.s)), b: add(e.a, mul(e.u, sp.e)), z0: 0, z1: val(f.dims.height) });
+    });
+  });
+  const objects = p.objects.map((o) => ({ item: o, ref: 'ob:' + o.id, corners: objCorners(o), box: objBox(o) }));
+  return { M, openings, structures, rooms, features, objects };
+}
+
+// Openings and doors that sit on a given room edge, as holes in edge-local coords.
+export function holesOnEdge(scene, edge, tolExt, tolInt = 7) {
+  const holes = [];
+  const lineHits = (a, b, tol) => {
+    const d = sub(b, a);
+    const L = Math.hypot(d[0], d[1]);
+    if (L < 0.5) return null;
+    const u = [d[0] / L, d[1] / L];
+    if (Math.abs(cross(u, edge.u)) > 0.03) return null;
+    const off = Math.abs(cross(sub(a, edge.a), edge.u));
+    if (off > tol) return null;
+    let t0 = dot(sub(a, edge.a), edge.u), t1 = dot(sub(b, edge.a), edge.u);
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    t0 = Math.max(0, t0); t1 = Math.min(edge.len, t1);
+    return t1 - t0 > 1 ? [t0, t1] : null;
+  };
+  for (const o of scene.openings) {
+    const h = lineHits(o.a, o.b, tolExt + 4);
+    if (h) holes.push({ t0: h[0], t1: h[1], z0: o.z0, z1: o.z1, ref: o.ref, kind: o.item.type });
+  }
+  for (const f of scene.features) {
+    const h = lineHits(f.a, f.b, tolInt);
+    if (h) holes.push({ t0: h[0], t1: h[1], z0: f.z0, z1: f.z1, ref: f.ref, kind: 'door' });
+  }
+  return holes;
+}
+
+/* ---------------- snapping ---------------- */
+export function snapObject(p, scene, o, x, y, opt = {}) {
+  const grid = opt.grid || 0, tol = opt.tol || 3;
+  const test = Object.assign({}, o, { x, y });
+  const rot = (((o.rot || 0) % 360) + 360) % 360;
+  const axis = rot % 90 === 0;
+  const guides = [];
+  if (axis) {
+    const bb = objBox(test);
+    const xs = [], ys = [];
+    for (const { g } of scene.rooms) {
+      for (const e of g.edges) {
+        if (e.type === 'open') continue;
+        if (Math.abs(e.u[1]) < 0.01) ys.push({ v: e.a[1], r: [Math.min(e.a[0], e.b[0]), Math.max(e.a[0], e.b[0])] });
+        if (Math.abs(e.u[0]) < 0.01) xs.push({ v: e.a[0], r: [Math.min(e.a[1], e.b[1]), Math.max(e.a[1], e.b[1])] });
+      }
+    }
+    for (const so of scene.objects) {
+      if (so.item.id === o.id) continue;
+      xs.push({ v: so.box[0], r: [so.box[1], so.box[3]] }, { v: so.box[2], r: [so.box[1], so.box[3]] });
+      ys.push({ v: so.box[1], r: [so.box[0], so.box[2]] }, { v: so.box[3], r: [so.box[0], so.box[2]] });
+    }
+    const near = (lines, lo, hi, rlo, rhi) => {
+      let best = null;
+      for (const L of lines) {
+        if (L.r[1] < rlo - 24 || L.r[0] > rhi + 24) continue;
+        for (const edgeV of [lo, hi]) {
+          const dd = L.v - edgeV;
+          if (Math.abs(dd) <= tol && (!best || Math.abs(dd) < Math.abs(best.dd))) best = { dd, v: L.v };
+        }
+      }
+      return best;
+    };
+    const sx = near(xs, bb[0], bb[2], bb[1], bb[3]);
+    const sy = near(ys, bb[1], bb[3], bb[0], bb[2]);
+    if (sx) { x += sx.dd; guides.push({ axis: 'x', v: sx.v }); }
+    else if (grid) { const nx = Math.round(bb[0] / grid) * grid; x += nx - bb[0]; }
+    if (sy) { y += sy.dd; guides.push({ axis: 'y', v: sy.v }); }
+    else if (grid) { const ny = Math.round(bb[1] / grid) * grid; y += ny - bb[1]; }
+  } else if (grid) {
+    x = Math.round(x / grid) * grid; y = Math.round(y / grid) * grid;
+  }
+  return { x, y, guides };
+}
+
+export function newId(prefix = 'o') {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+}
+
+export function newObject(p, init = {}) {
+  const o = Object.assign({
+    id: newId('o'), kind: 'object', name: 'New item', cat: 'furniture', room: null,
+    x: 0, y: 0, z: 0, w: 36, d: 24, h: 30, rot: 0,
+    color: '#7E95AD', opacity: 0.9, wire: false, top: null, label: true,
+    track: false, dims: null, locked: false, note: '',
+  }, init);
+  if (!o.room) { const r = roomOfPoint(p, [o.x, o.y]); o.room = r ? r.id : null; }
+  return o;
+}

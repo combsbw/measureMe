@@ -1,0 +1,276 @@
+// Elevations: exterior walls seen from outside, or a room's wall seen from inside.
+// World units are inches; screen y is -z.
+import * as m from './model.js';
+import { fmtDim } from './measure.js';
+import { PanZoom } from './panzoom.js';
+import { palette, dimChain, dimState } from './plan.js';
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const FLIP = { back: true, right: true, front: false, left: false };
+const SEEN = { back: ['B', 'A'], right: ['C', 'B'], front: ['D', 'C'], left: ['A', 'D'] };
+
+function rect(x0, z0, x1, z1, attrs) {
+  return `<rect x="${Math.min(x0, x1)}" y="${-Math.max(z0, z1)}" width="${Math.abs(x1 - x0)}" height="${Math.abs(z1 - z0)}" ${attrs}/>`;
+}
+
+export function exteriorModel(app, w) {
+  const sc = app.scene, M = sc.M;
+  const len = w === 'back' || w === 'front' ? M.L : M.D;
+  const X = (t) => (FLIP[w] ? len - t : t);
+  return { len, X };
+}
+
+export function roomWallModel(app, roomId, idx) {
+  const r = app.scene.rooms.find((x) => x.item.id === roomId);
+  if (!r) return null;
+  const e = r.g.edges[idx];
+  if (!e) return null;
+  const rv = [e.n[1], -e.n[0]];
+  const du = e.u[0] * rv[0] + e.u[1] * rv[1];
+  const X = (pt) => (pt[0] - e.a[0]) * rv[0] + (pt[1] - e.a[1]) * rv[1] + (du < 0 ? e.len : 0);
+  const T = (t) => (du < 0 ? e.len - t : t);
+  return { r, e, X, T, len: e.len, h: m.val(r.item.dims.h) };
+}
+
+export function drawElev(app, s, pal) {
+  const k = 1 / s;
+  const p = app.p, sc = app.scene, M = sc.M;
+  const sel = app.sel;
+  let h = '', bb;
+  const ds = (ref, key) => dimState(app, ref, key);
+
+  if (!app.room) {
+    const w = app.ui.elevWall;
+    const { len, X } = exteriorModel(app, w);
+    const fh = M.floorH, wh = M.wallH;
+    const body = m.resolveColor(p, p.house.finish.body, '#555');
+    const trim = m.resolveColor(p, p.house.finish.trim, '#333');
+    const skirt = m.resolveColor(p, p.house.finish.skirting, '#666');
+    const roofC = m.resolveColor(p, p.house.finish.roof, '#444');
+    const pitch = (p.house.roof && p.house.roof.pitch) || 2.57;
+    const rise = (M.D / 2) * (pitch / 12);
+    // ground
+    h += `<line x1="${-200}" y1="${fh}" x2="${len + 200}" y2="${fh}" stroke="${pal.muted}" stroke-width="${1.4 * k}"/>`;
+    h += rect(-200, -fh, len + 200, -fh - 18, `fill="${pal.line}" opacity="0.5"`);
+    h += rect(0, -fh, len, 0, `fill="${skirt}" data-ref="house"`);
+    h += rect(0, 0, len, wh, `fill="${body}" data-ref="house" stroke="${sel === 'house' ? pal.sel : 'none'}" stroke-width="${2 * k}"`);
+    // vertical panel grooves
+    const gs = (p.house.siding && p.house.siding.grooveSpacing) || 8;
+    if (gs * s > 3) {
+      let d = '';
+      for (let x = gs; x < len; x += gs) d += `M${x} 0V${-wh}`;
+      h += `<path d="${d}" stroke="#000" stroke-opacity="0.18" stroke-width="${Math.max(0.6, 0.8 * k)}" pointer-events="none"/>`;
+    }
+    if (w === 'back' || w === 'front') {
+      h += `<polygon points="0,${-wh} ${len},${-wh} ${len},${-wh - rise} 0,${-wh - rise}" fill="${roofC}"/>`;
+      h += rect(0, wh - 6, len, wh, `fill="${trim}"`);
+      const en = p.house.entry;
+      const door = en && sc.openings.find((o) => o.item.id === en.door && o.wall === w);
+      if (door) {
+        const accent = m.resolveColor(p, p.house.finish.accent, body);
+        const cx = X((door.s + door.e) / 2), half = en.width / 2, col = en.column || 6;
+        const ge = 12, grise = (half + ge) * ((en.pitch || 9) / 12);
+        h += `<g pointer-events="none">`;
+        h += rect(cx - half, 0, cx + half, wh, `fill="${accent}"`);
+        let d = '';
+        for (let z = 7; z < wh; z += 7) d += `M${cx - half + col} ${-z}H${cx + half - col}`;
+        h += `<path d="${d}" stroke="#000" stroke-opacity="0.22" stroke-width="${Math.max(0.6, 0.8 * k)}"/>`;
+        h += rect(cx - half, 0, cx - half + col, wh, `fill="${trim}" stroke="#000" stroke-opacity=".25" stroke-width="${0.8 * k}"`);
+        h += rect(cx + half - col, 0, cx + half, wh, `fill="${trim}" stroke="#000" stroke-opacity=".25" stroke-width="${0.8 * k}"`);
+        h += `<polygon points="${cx - half - ge},${-wh + 2} ${cx},${-wh - grise} ${cx + half + ge},${-wh + 2}" fill="${accent}" stroke="${roofC}" stroke-width="7" stroke-linejoin="round"/>`;
+        const lc = m.resolveColor(p, p.house.finish.lights, '#1c1c1c');
+        for (const sx of [-1, 1]) { const lx = cx + sx * (door.w / 2 + 12); h += rect(lx - 3.5, 66, lx + 3.5, 78, `fill="${lc}"`); }
+        h += `</g>`;
+      }
+    } else {
+      h += `<polygon points="0,${-wh} ${len / 2},${-wh - rise} ${len},${-wh}" fill="${body}" stroke="${trim}" stroke-width="${5}"/>`;
+    }
+    for (const o of sc.openings.filter((x) => x.wall === w)) {
+      const isSel = sel === o.ref, st = m.status(p, o.ref).state, it = o.item;
+      const x0 = X(o.s), x1 = X(o.e);
+      const isWin = it.type === 'window';
+      const frame = m.resolveColor(p, it.finish && it.finish.frame, '#eee');
+      const fill = isWin ? m.resolveColor(p, it.finish && it.finish.glass, '#9fc6df') : m.resolveColor(p, it.finish && it.finish.door, '#3a3e44');
+      h += `<g data-ref="${o.ref}">`;
+      h += rect(x0 - 4, o.z0 - (isWin ? 4 : 0), x1 + 4, o.z1 + 4, `fill="${trim}"`);
+      h += rect(x0, o.z0, x1, o.z1, `fill="${fill}" stroke="${isSel ? pal.sel : frame}" stroke-width="${(isSel ? 3 : 2) * k}" ${st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : ''}`);
+      if (it.type === 'slider') h += `<line x1="${(x0 + x1) / 2}" y1="${-o.z0}" x2="${(x0 + x1) / 2}" y2="${-o.z1}" stroke="${frame}" stroke-width="${2}"/>`;
+      if (isWin && /XOX/.test(it.spec || '')) for (const f of [1 / 3, 2 / 3]) h += `<line x1="${x0 + (x1 - x0) * f}" y1="${-o.z0}" x2="${x0 + (x1 - x0) * f}" y2="${-o.z1}" stroke="${frame}" stroke-width="2"/>`;
+      if (isWin && /vertical/.test(it.spec || '')) h += `<line x1="${x0}" y1="${-(o.z0 + o.z1) / 2}" x2="${x1}" y2="${-(o.z0 + o.z1) / 2}" stroke="${frame}" stroke-width="2"/>`;
+      if ((o.e - o.s) * s > 34 || isSel) h += `<text x="${(x0 + x1) / 2}" y="${-o.z1 - 10 * k}" font-size="${10.5 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" pointer-events="none">${esc(it.id)}</text>`;
+      h += '</g>';
+    }
+    for (const st of sc.structures.filter((x) => x.item.wall === w)) {
+      const x0 = X(st.s), x1 = X(st.e), top = (st.top || 4) - fh;
+      const col = m.resolveColor(p, st.item.finish && st.item.finish.surface, '#bab7af');
+      if (st.item.type === 'awning') h += `<g data-ref="${st.ref}">${rect(x0, top, x1, top + 5, `fill="${col}" opacity="0.85"`)}</g>`;
+      else h += `<g data-ref="${st.ref}">${rect(x0, -fh, x1, top, `fill="${col}" stroke="${sel === st.ref ? pal.sel : pal.faint}" stroke-width="${1.4 * k}"`)}</g>`;
+    }
+    const [cl, cr] = SEEN[w];
+    for (const [c, x] of [[cl, 0], [cr, len]]) {
+      h += `<g pointer-events="none"><circle cx="${x}" cy="${fh + 26 * k}" r="${10 * k}" fill="${pal.ink}"/><text x="${x}" y="${fh + 26.5 * k}" font-size="${12 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.surface}" font-family="Barlow Condensed, system-ui" font-weight="700">${c}</text></g>`;
+    }
+    // dims
+    h += dimChain(null, [-2, fh], [0, -1], [-1, 0], 30, [
+      { t0: 0, t1: fh, label: fmtDim(fh), ref: 'house', key: 'floorH', state: ds('house', 'floorH') },
+      { t0: fh, t1: fh + wh, label: fmtDim(wh), ref: 'house', key: 'wallH', state: ds('house', 'wallH') },
+    ], s, pal);
+    const selO = sc.openings.find((o) => o.ref === sel && o.wall === w);
+    if (selO) {
+      const it = selO.item;
+      const left = FLIP[w] ? { key: 'fromB', v: selO.len - selO.e } : { key: 'fromA', v: selO.s };
+      const right = FLIP[w] ? { key: 'fromA', v: selO.s } : { key: 'fromB', v: selO.len - selO.e };
+      const x0 = X(selO.s), x1 = X(selO.e), xl = Math.min(x0, x1), xr = Math.max(x0, x1);
+      h += dimChain(null, [0, fh], [1, 0], [0, 1], 48, [
+        { t0: 0, t1: xl, label: fmtDim(left.v), ref: sel, key: left.key, state: ds(sel, left.key) },
+        { t0: xl, t1: xr, label: fmtDim(selO.w), ref: sel, key: 'width', state: ds(sel, 'width') },
+        { t0: xr, t1: len, label: fmtDim(right.v), ref: sel, key: right.key, state: ds(sel, right.key) },
+      ], s, pal);
+      const segs = [];
+      if (it.type === 'window') segs.push({ t0: 0, t1: selO.z0, label: fmtDim(selO.z0), ref: sel, key: 'sill', state: ds(sel, 'sill') });
+      segs.push({ t0: selO.z0, t1: selO.z1, label: fmtDim(selO.z1 - selO.z0), ref: sel, key: 'height', state: ds(sel, 'height') });
+      h += dimChain(null, [xr, 0], [0, -1], [1, 0], 26, segs, s, pal);
+    } else {
+      h += dimChain(null, [0, fh], [1, 0], [0, 1], 48, [{ t0: 0, t1: len, label: fmtDim(M.wallLen(w)), ref: 'house', key: w, state: ds('house', w) }], s, pal);
+    }
+    bb = [-60, -(wh + rise + 30), len + 60, fh + 90];
+    return { h, bb };
+  }
+
+  // ---- room wall, seen from inside ----
+  const idx = Math.min(app.ui.elevEdge || 0, (app.scene.rooms.find((x) => x.item.id === app.room) || { g: { edges: [1] } }).g.edges.length - 1);
+  const RW = roomWallModel(app, app.room, idx);
+  if (!RW) return { h: '', bb: [0, 0, 100, 100] };
+  const { r, e, X, T, len } = RW;
+  const room = r.item, rref = 'rm:' + room.id;
+  const H = RW.h;
+  const wallC = m.resolveColor(p, m.wallColorRef(p, room, idx), '#e8e5de');
+  const floorC = m.resolveColor(p, room.finish && room.finish.floor, '#8b6e54');
+  const ceilC = m.resolveColor(p, room.finish && room.finish.ceiling, '#f6f5f1');
+  const trimC = m.resolveColor(p, room.finish && room.finish.trim, '#f2f1ec');
+  h += rect(-30, -8, len + 30, 0, `fill="${floorC}"`);
+  h += rect(-30, H, len + 30, H + 6, `fill="${ceilC}" stroke="${pal.line}" stroke-width="${k}"`);
+  if (e.type === 'open') h += rect(0, 0, len, H, `fill="none" stroke="${pal.faint}" stroke-dasharray="${6 * k} ${5 * k}" stroke-width="${1.4 * k}" data-ref="${rref}"`);
+  else h += rect(0, 0, len, H, `fill="${wallC}" stroke="${pal.wall}" stroke-width="${1.4 * k}" data-ref="${rref}"`);
+  h += rect(0, 0, len, 4, `fill="${trimC}" pointer-events="none"`);
+  const holes = m.holesOnEdge(sc, e, M.ext);
+  for (const ho of holes) {
+    const x0 = T(ho.t0), x1 = T(ho.t1);
+    const isSel = sel === ho.ref;
+    const it = m.getItem(p, ho.ref);
+    const isWin = ho.kind === 'window';
+    const fill = isWin ? m.resolveColor(p, it.finish && it.finish.glass, '#9fc6df') : m.resolveColor(p, it.finish && it.finish.door, '#f1efe9');
+    const st = m.status(p, ho.ref).state;
+    h += `<g data-ref="${ho.ref}">`;
+    h += rect(x0 - 3.5, ho.z0 - (isWin ? 3.5 : 0), x1 + 3.5, ho.z1 + 3.5, `fill="${trimC}" stroke="${pal.line}" stroke-width="${0.8 * k}"`);
+    h += rect(Math.min(x0, x1), ho.z0, Math.max(x0, x1), ho.z1, `fill="${fill}" stroke="${isSel ? pal.sel : isWin ? pal.win : pal.idoor}" stroke-width="${(isSel ? 3 : 1.6) * k}" ${st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : ''}`);
+    h += `<text x="${(x0 + x1) / 2}" y="${-ho.z1 - 12 * k}" font-size="${10.5 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" pointer-events="none">${esc(it.name || it.id)}</text></g>`;
+  }
+  // objects near this wall
+  const near = [];
+  for (const so of sc.objects) {
+    const o = so.item;
+    const ds2 = so.corners.map((c) => (c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
+    const dmin = Math.min(...ds2), dmax = Math.max(...ds2);
+    if (dmax < -1 || dmin > 60) continue;
+    const xs = so.corners.map((c) => X(c));
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    if (x1 < 0 || x0 > len) continue;
+    if (o.room && o.room !== room.id && dmin > 12) continue;
+    near.push({ so, x0, x1, d: dmin });
+  }
+  near.sort((a, b) => b.d - a.d);
+  for (const { so, x0, x1 } of near) {
+    const o = so.item, isSel = sel === so.ref;
+    const col = m.resolveColor(p, o.color, '#7e95ad');
+    const z0 = o.z || 0;
+    h += `<g data-ref="${so.ref}">`;
+    if (o.wire) h += rect(x0, z0, x1, z0 + o.h, `fill="transparent" stroke="${isSel ? pal.sel : col}" stroke-width="${2 * k}" stroke-dasharray="${5 * k} ${3 * k}"`);
+    else {
+      const topH = o.top ? o.top.t || 1.5 : 0;
+      h += rect(x0, z0, x1, z0 + o.h - topH, `fill="${col}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : pal.ink}" stroke-opacity="${isSel ? 1 : 0.5}" stroke-width="${(isSel ? 2.6 : 1) * k}"`);
+      if (o.top) h += rect(x0 - 0.75, z0 + o.h - topH, x1 + 0.75, z0 + o.h, `fill="${m.resolveColor(p, o.top.color, col)}"`);
+    }
+    h += `<text x="${(x0 + x1) / 2}" y="${-(z0 + o.h / 2)}" font-size="${10.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}" pointer-events="none">${esc(o.name)}</text></g>`;
+  }
+  // dims: wall length and ceiling height
+  h += dimChain(null, [0, 8], [1, 0], [0, 1], 22, [{ t0: 0, t1: len, label: fmtDim(len), ref: rref, key: 'e' + idx, state: ds(rref, 'e' + idx) }], s, pal);
+  h += dimChain(null, [0, 0], [0, -1], [-1, 0], 26, [{ t0: 0, t1: H, label: fmtDim(H), ref: rref, key: 'h', state: ds(rref, 'h') }], s, pal);
+  const selHole = holes.find((ho) => ho.ref === sel);
+  if (selHole) {
+    const it = m.getItem(p, sel);
+    const x0 = Math.min(T(selHole.t0), T(selHole.t1)), x1 = Math.max(T(selHole.t0), T(selHole.t1));
+    if (it.kind === 'feature' && it.edge === idx && featureOwner(app, it) === room.id) {
+      const leftKey = T(0) === 0 ? 'fromStart' : 'fromEnd', rightKey = leftKey === 'fromStart' ? 'fromEnd' : 'fromStart';
+      h += dimChain(null, [0, 8], [1, 0], [0, 1], 64, [
+        { t0: 0, t1: x0, label: fmtDim(x0), ref: sel, key: leftKey, state: ds(sel, leftKey) },
+        { t0: x0, t1: x1, label: fmtDim(x1 - x0), ref: sel, key: 'width', state: ds(sel, 'width') },
+        { t0: x1, t1: len, label: fmtDim(len - x1), ref: sel, key: rightKey, state: ds(sel, rightKey) },
+      ], s, pal);
+      h += dimChain(null, [x1, 0], [0, -1], [1, 0], 22, [{ t0: 0, t1: selHole.z1, label: fmtDim(selHole.z1), ref: sel, key: 'height', state: ds(sel, 'height') }], s, pal);
+    } else {
+      // positions in this room are computed from the shared measurements
+      h += dimChain(null, [0, 8], [1, 0], [0, 1], 64, [
+        { t0: 0, t1: x0, label: fmtDim(x0), state: 'free' },
+        { t0: x0, t1: x1, label: fmtDim(x1 - x0), state: 'free' },
+        { t0: x1, t1: len, label: fmtDim(len - x1), state: 'free' },
+      ], s, pal);
+      const segs = [];
+      if (it.kind === 'opening' && it.type === 'window') {
+        segs.push({ t0: 0, t1: selHole.z0, label: fmtDim(selHole.z0), ref: sel, key: 'sill', state: ds(sel, 'sill') });
+        segs.push({ t0: selHole.z0, t1: selHole.z1, label: fmtDim(selHole.z1 - selHole.z0), ref: sel, key: 'height', state: ds(sel, 'height') });
+        if (it.dims.inW) {
+          const cx = (x0 + x1) / 2, iw = m.val(it.dims.inW), ih = m.val(it.dims.inH);
+          const zt = (selHole.z0 + selHole.z1) / 2 + ih / 2;
+          h += dimChain(null, [cx - iw / 2, -zt], [1, 0], [0, -1], 18, [{ t0: 0, t1: iw, label: 'Trim ' + fmtDim(iw), ref: sel, key: 'inW', state: ds(sel, 'inW') }], s, pal);
+          h += dimChain(null, [x0 - 4, -(zt - ih)], [0, -1], [-1, 0], 18, [{ t0: 0, t1: ih, label: 'Trim ' + fmtDim(ih), ref: sel, key: 'inH', state: ds(sel, 'inH') }], s, pal);
+        }
+      } else segs.push({ t0: selHole.z0, t1: selHole.z1, label: fmtDim(selHole.z1 - selHole.z0), ref: sel, key: 'height', state: ds(sel, 'height') });
+      h += dimChain(null, [x1, 0], [0, -1], [1, 0], 26, segs, s, pal);
+    }
+  }
+  const selObj = near.find((n) => n.so.ref === sel);
+  if (selObj) {
+    const o = selObj.so.item;
+    h += dimChain(null, [0, -((o.z || 0) + o.h)], [1, 0], [0, -1], 16, [
+      { t0: 0, t1: selObj.x0, label: fmtDim(selObj.x0), state: 'free' },
+      { t0: selObj.x0, t1: selObj.x1, label: fmtDim(selObj.x1 - selObj.x0), state: 'free' },
+      { t0: selObj.x1, t1: len, label: fmtDim(len - selObj.x1), state: 'free' },
+    ], s, pal);
+    const zsegs = [];
+    if ((o.z || 0) > 0.5) zsegs.push({ t0: 0, t1: o.z, label: fmtDim(o.z), ref: sel, key: 'z', state: o.track ? ds(sel, 'z') : 'free' });
+    zsegs.push({ t0: o.z || 0, t1: (o.z || 0) + o.h, label: fmtDim(o.h), ref: sel, key: 'h', state: o.track ? ds(sel, 'h') : 'free' });
+    h += dimChain(null, [selObj.x1, 0], [0, -1], [1, 0], 18, zsegs, s, pal);
+  }
+  h += `<text x="${len / 2}" y="${-H - 22 * k}" font-size="${12 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" letter-spacing="${0.8 * k}" pointer-events="none">${esc(room.name.toUpperCase())} · WALL ${idx + 1} · ${esc(m.sideName(e.n).toUpperCase())}</text>`;
+  bb = [-70, -(H + 40), len + 70, 110];
+  return { h, bb };
+}
+
+function featureOwner(app, f) { const r = m.featureRoom(app.p, f.id); return r && r.id; }
+
+export class ElevView {
+  constructor(svg, app) {
+    this.svg = svg; this.app = app; this.key = null;
+    this.pz = new PanZoom(svg, {
+      insets: () => app.insets(), onView: () => this.render(),
+      onTap: (e, t) => this.tap(t), onDoubleTap: (e, t) => this.pz.zoomAt(2, e.clientX, e.clientY), minS: 0.05, maxS: 30,
+    });
+  }
+  tap(t) {
+    const dl = t.closest && t.closest('[data-dim]');
+    if (dl) { const [ref, key] = dl.getAttribute('data-dim').split('|'); this.app.openDim(ref, key); return; }
+    const it = t.closest && t.closest('[data-ref]');
+    this.app.select(it ? it.getAttribute('data-ref') : null, { keepView: true });
+  }
+  viewKey() { return this.app.room ? `r:${this.app.room}:${this.app.ui.elevEdge}` : `w:${this.app.ui.elevWall}`; }
+  fit() { const pal = palette(false); const { bb } = drawElev(this.app, this.pz.s, pal); this.pz.fit(bb, 48); }
+  render() {
+    if (!this.app.scene) return;
+    const key = this.viewKey();
+    if (key !== this.key) { this.key = key; this.fit(); return; }
+    const pal = palette(false);
+    this.svg.style.background = pal.canvas;
+    this.svg.innerHTML = drawElev(this.app, this.pz.s, pal).h;
+  }
+}

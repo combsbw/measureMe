@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>measureMe</title>
+<meta name="description" content="Measure, verify and plan the Giant Sequoia house. Works offline.">
+<meta name="theme-color" content="#15201A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="measureMe">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <button class="icon-btn" id="btnMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="seg" role="tablist" aria-label="View">
+      <button role="tab" data-view="plan" aria-selected="true">Plan</button>
+      <button role="tab" data-view="elev" aria-selected="false">Elevation</button>
+      <button role="tab" data-view="3d" aria-selected="false">3D</button>
+    </div>
+    <button class="prog" id="btnProgress" aria-label="Measurement progress"><span class="prog-num" id="progNum">0/0</span><span class="prog-bar"><i id="progBar"></i></span></button>
+  </header>
+  <nav class="ctxbar" id="ctxbar" aria-label="Context"></nav>
+  <main class="stage" id="stage">
+    <svg id="plan" class="view" role="application" aria-label="Floor plan"></svg>
+    <svg id="elev" class="view" role="application" aria-label="Elevation" hidden></svg>
+    <div id="three" class="view" hidden></div>
+    <div class="fabs" id="fabs">
+      <button class="fab ghost" id="btnUndo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
+      <button class="fab ghost" id="btnRedo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h2"/></svg></button>
+      <button class="fab ghost" id="btnFit" aria-label="Fit to screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button class="fab" id="btnAdd" aria-label="Add an item"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+  </main>
+  <section class="sheet" id="sheet" aria-label="Details" hidden>
+    <div class="sheet-grip" id="sheetGrip"><span></span></div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </section>
+</div>
+<div id="modals"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript>measureMe needs JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

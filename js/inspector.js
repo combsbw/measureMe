@@ -1,0 +1,268 @@
+// Details sheet for whatever is selected: lock-in measurements, checks, finishes, editing.
+import * as m from './model.js';
+import { fmtFtIn, fmtSigned } from './measure.js';
+import { openColorPicker } from './color.js';
+import { confirmModal } from './sheets.js';
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+const X = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const LOCK = '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+export const CATS = [['furniture', 'Furniture'], ['cabinet', 'Cabinet'], ['appliance', 'Appliance'], ['fixture', 'Fixture'], ['covering', 'Window covering'], ['decor', 'Decor'], ['other', 'Other']];
+
+export function ringSvg(st) {
+  if (st.state === 'none') return '';
+  const r = 8, c = 2 * Math.PI * r;
+  const frac = st.total ? st.done / st.total : 0;
+  if (st.state === 'locked') return `<svg class="ring locked" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor" style="color:var(--ink)"/><rect x="6.2" y="9" width="7.6" height="6" rx="1.2" fill="var(--surface)"/><path d="M7.6 9V7.4a2.4 2.4 0 0 1 4.8 0V9" fill="none" stroke="var(--surface)" stroke-width="1.6"/></svg>`;
+  if (frac >= 1) return `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M6 10.4l2.7 2.7L14 7.6" fill="none" stroke="var(--surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="${r}"/><circle class="fg" cx="10" cy="10" r="${r}" stroke-dasharray="${(frac * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`;
+}
+export function statusText(st) {
+  if (st.state === 'locked') return 'Locked';
+  if (st.state === 'complete') return 'Measured · ready to lock';
+  if (st.state === 'partial') return `${st.done} of ${st.total} measured`;
+  if (st.state === 'plan') return 'Not measured';
+  return '';
+}
+export function kindLabel(p, it) {
+  if (it.kind === 'house') return 'House';
+  if (it.kind === 'opening') return (it.type === 'window' ? 'Window' : it.type === 'slider' ? 'Sliding door' : 'Exterior door') + ' · ' + m.WALLS[it.wall].name;
+  if (it.kind === 'structure') return 'Outdoor · ' + m.WALLS[it.wall].name;
+  if (it.kind === 'room') return 'Room';
+  if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); return ({ door: 'Interior door', double: 'Double doors', bifold: 'Bifold doors', pocket: 'Pocket door', slider: 'Sliding doors' }[it.type] || 'Opening') + (r ? ' · ' + r.name : ''); }
+  if (it.kind === 'object') return (CATS.find((c) => c[0] === it.cat) || ['', 'Item'])[1] + (it.track ? ' · built-in' : '');
+  return '';
+}
+const when = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); } catch (e) { return ''; } };
+
+function mrow(app, ref, it, s) {
+  const d = it.dims[s.key];
+  const meas = m.isMeasured(d);
+  const active = app.kp && app.kp.ref === ref && app.kp.key === s.key;
+  return `<button class="mrow ${meas ? 'done' : 'plan'}" data-dim="${esc(ref)}|${s.key}" ${active ? 'style="background:var(--surface2)"' : ''}>
+    <span class="dot ${meas ? 'done' : ''} ${s.req ? '' : 'opt'}"></span>
+    <span class="lbl">${esc(s.label)}<small>${meas ? `Measured ${when(d.at)}${d.hist && d.hist.length ? ` · ${d.hist.length} earlier` : ''}` : esc(s.hint || (s.req ? 'Needed to lock in' : 'Optional'))}</small></span>
+    <span class="v">${meas ? fmtFtIn(d.val) : '≈ ' + fmtFtIn(d.plan)}<small>${meas ? (Math.abs(d.val - d.plan) >= 1 / 16 ? `plan ${fmtSigned(d.val - d.plan)}` : 'matches plan') : 'plan'}</small></span>${CHEV}</button>`;
+}
+
+function measureSection(app, ref, it) {
+  const sl = m.slots(app.p, ref);
+  if (!sl.length) return '';
+  const st = m.status(app.p, ref);
+  let h = '';
+  const groups = [...new Set(sl.map((s) => s.group))];
+  for (const g of groups) {
+    const rows = sl.filter((s) => s.group === g);
+    const done = rows.filter((s) => s.req && m.isMeasured(it.dims[s.key])).length, need = rows.filter((s) => s.req).length;
+    h += `<div class="sec"><h3>${esc(g)}<span>${need ? `${done}/${need}` : 'optional'}</span></h3>${rows.map((s) => mrow(app, ref, it, s)).join('')}</div>`;
+  }
+  const ck = m.checks(app.p, ref);
+  if (ck.length) {
+    h += `<div class="sec"><h3>Checks<span>tolerance ${fmtFtIn((app.p.settings && app.p.settings.tol) || 0.25)}</span></h3>` +
+      ck.map((c) => `<div class="check ${c.ok ? 'ok' : 'bad'}"><span>${esc(c.label)}${c.note ? `<small>${esc(c.note)}</small>` : ''}</span><b>${c.ok ? '✓ ' : ''}${fmtSigned(c.diff)}</b></div>`).join('') + '</div>';
+  }
+  if (st.state === 'locked') h += `<div class="lockbar"><p>${LOCK.replace('class="ic"', 'class="ic" style="vertical-align:-4px"')} Locked ${it.lockedAt ? when(it.lockedAt) : ''}. Values are protected.</p><button class="btn small" data-a="unlock" data-ref="${esc(ref)}">Unlock</button></div>`;
+  else if (st.state === 'complete') h += `<div class="lockbar"><p>All required measurements are in${st.fails ? `, but ${st.fails} check${st.fails > 1 ? 's are' : ' is'} out of tolerance` : ''}.</p><button class="btn small primary" data-a="lock" data-ref="${esc(ref)}">${LOCK} Lock in</button></div>`;
+  else h += `<div class="lockbar"><p>${st.done} of ${st.total} measured. Lock-in needs all of them.</p><button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure next</button></div>`;
+  return h;
+}
+
+function swrow(app, ref, surf, label, value, extra = '') {
+  const p = app.p;
+  const hex = m.resolveColor(p, value, 'transparent');
+  const f = value && value.startsWith('f:') ? m.finishById(p, value.slice(2)) : null;
+  const sub = f ? [f.brand, f.code, f.sheen].filter(Boolean).join(' · ') + (f.confirmed ? '' : (f.brand || f.code ? ' · ' : '') + 'to confirm') : value ? 'Custom color' : 'Not set';
+  return `<button class="swrow" data-a="color" data-ref="${esc(ref)}" data-surf="${surf}" ${extra}><span class="sw" style="background:${hex}"></span><span class="lbl">${esc(label)}<small>${esc(f ? f.name : value ? value : '')}${sub ? ' · ' + esc(sub) : ''}</small></span><span class="tag">${f ? 'library' : value ? 'custom' : ''}</span></button>`;
+}
+
+function finishSection(app, ref, it) {
+  if (it.kind === 'object') return '';
+  const surf = m.surfacesFor(it);
+  if (!surf.length) return '';
+  return `<div class="sec"><h3>Colors and finishes</h3>${surf.map(([k, l]) => swrow(app, ref, k, l, m.getSurface(it, k))).join('')}</div>`;
+}
+
+function roomExtras(app, ref, r) {
+  const sc = app.scene, g = sc.rooms.find((x) => x.ref === ref).g;
+  let h = '';
+  const btns = [];
+  if (app.room !== r.id) btns.push(`<button class="btn primary" data-a="focus" data-ref="${ref}">Open room</button>`);
+  btns.push(`<button class="btn" data-a="view" data-v="elev" data-ref="${ref}">Walls</button><button class="btn" data-a="view" data-v="3d" data-ref="${ref}">3D</button>`);
+  h += `<div class="row-btns" style="margin-top:6px">${btns.join('')}</div>`;
+  h += `<p class="note">${fmtFtIn(g.bbox[2] - g.bbox[0])} × ${fmtFtIn(g.bbox[3] - g.bbox[1])} overall · ${Math.round(g.area / 144)} sq ft · corners are numbered on the plan</p>`;
+  h += '\u0000';
+  const seen = new Map();
+  g.edges.forEach((e) => m.holesOnEdge(sc, e, sc.M.ext).forEach((ho) => { if (!seen.has(ho.ref)) seen.set(ho.ref, e.i); }));
+  if (seen.size) {
+    h += `<div class="sec"><h3>Doors and windows</h3>` + [...seen.entries()].map(([hr, ei]) => {
+      const it = m.getItem(app.p, hr), st = m.status(app.p, hr);
+      return `<button class="list-item" data-a="sel" data-ref="${esc(hr)}">${ringSvg(st)}<span>${esc(it.name)}<small>Wall ${ei + 1} · ${statusText(st)}</small></span><span class="n">${it.kind === 'opening' ? it.id : ''}</span></button>`;
+    }).join('') + '</div>';
+  }
+  const objs = app.p.objects.filter((o) => o.room === r.id);
+  h += `<div class="sec"><h3>Items<span>${objs.length}</span></h3>` + (objs.length ? objs.map((o) => {
+    const st = m.status(app.p, 'ob:' + o.id);
+    return `<button class="list-item" data-a="sel" data-ref="ob:${esc(o.id)}"><span class="sw" style="width:22px;height:22px;border-radius:6px;background:${m.resolveColor(app.p, o.color)}"></span><span>${esc(o.name)}<small>${fmtFtIn(o.w)} × ${fmtFtIn(o.d)} × ${fmtFtIn(o.h)}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</small></span>${CHEV}</button>`;
+  }).join('') : '<p class="empty">No items yet.</p>') + `<div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="add-here" data-ref="${ref}">Add item here</button></div></div>`;
+  const walls = g.edges.filter((e) => e.type !== 'open');
+  h += `<details class="sec"><summary class="note">Color each wall separately</summary>` + walls.map((e) =>
+    swrow(app, ref, 'edge', `Wall ${e.i + 1} · ${m.sideName(e.n)}`, m.wallColorRef(app.p, r, e.i), `data-edge="${e.i}"`)).join('') + '</details>';
+  return h;
+}
+
+function valbtn(app, ref, key, label, v, state) {
+  const dot = state ? `<span class="dot ${state === 'done' ? 'done' : ''}" style="display:inline-block;vertical-align:1px;margin-right:4px"></span>` : '';
+  return `<button class="valbtn" data-dim="${esc(ref)}|${key}"><small>${dot}${esc(label)}</small>${fmtFtIn(v)}</button>`;
+}
+
+function objectSection(app, ref, o) {
+  const p = app.p;
+  const sc = app.scene;
+  const so = sc.objects.find((x) => x.ref === ref);
+  const r = o.room && sc.rooms.find((x) => x.item.id === o.room);
+  const rb = r ? r.g.bbox : [sc.M.ext, sc.M.ext, sc.M.L - sc.M.ext, sc.M.D - sc.M.ext];
+  const bb = so.box;
+  let h = '';
+  if (!o.track) {
+    h += `<div class="sec"><h3>Size<span>tap to type</span></h3><div class="fgrid">${valbtn(app, ref, 'w', 'Width', o.w)}${valbtn(app, ref, 'd', 'Depth', o.d)}${valbtn(app, ref, 'h', 'Height', o.h)}</div></div>`;
+    h += `<div class="sec"><h3>Placement<span>${r ? esc(r.item.name) : 'house'}</span></h3><div class="fgrid">
+      ${valbtn(app, ref, 'offL', 'From left-end side', bb[0] - rb[0])}${valbtn(app, ref, 'offR', 'From right-end side', rb[2] - bb[2])}
+      ${valbtn(app, ref, 'offB', 'From back side', bb[1] - rb[1])}${valbtn(app, ref, 'offF', 'From front side', rb[3] - bb[3])}
+      ${valbtn(app, ref, 'z', 'Bottom above floor', o.z || 0)}</div><p class="note">Drag it on the plan or in 3D. It snaps to walls and other items.</p></div>`;
+  } else {
+    h += `<div class="sec"><h3>Placement<span>${r ? esc(r.item.name) : 'house'}</span></h3><div class="fgrid">${valbtn(app, ref, 'offR', 'From right-end side', rb[2] - bb[2])}${valbtn(app, ref, 'offF', 'From front side', rb[3] - bb[3])}</div></div>`;
+  }
+  const rot = (((o.rot || 0) % 360) + 360) % 360;
+  h += `<div class="sec"><h3>Rotation<span>${Math.round(rot * 10) / 10}°</span></h3><div class="chips">
+    ${[0, 90, 180, 270].map((a) => `<button class="chip" data-a="rot" data-v="${a}" aria-pressed="${Math.abs(rot - a) < 0.01}">${a}°</button>`).join('')}
+    <button class="chip" data-a="rotd" data-v="-15">−15°</button><button class="chip" data-a="rotd" data-v="15">+15°</button>
+    <label class="chip" style="gap:4px">Exact <input data-a="rotnum" type="number" inputmode="decimal" step="any" value="${Math.round(rot * 10) / 10}" style="width:64px;border:0;background:transparent;text-align:right"></label></div></div>`;
+  h += `<div class="sec"><h3>Look</h3>${swrow(app, ref, 'color', 'Body color', o.color)}
+    ${o.top ? swrow(app, ref, 'top', `Top (${fmtFtIn(o.top.t || 1.5)} thick)`, o.top.color) : ''}
+    <div class="row-btns" style="margin:6px 0">${o.top ? '<button class="btn small" data-a="rmtop">Remove top</button>' : '<button class="btn small" data-a="addtop">Add a countertop or top</button>'}</div>
+    <label class="field"><span>Opacity ${Math.round((o.opacity ?? 1) * 100)}%</span><input type="range" min="0.1" max="1" step="0.05" value="${o.opacity ?? 1}" data-a="opacity"></label>
+    <div class="toggle"><span>Wireframe outline</span><span class="switch"><input type="checkbox" data-a="wire" ${o.wire ? 'checked' : ''}><i></i></span></div>
+    <div class="toggle"><span>Show name</span><span class="switch"><input type="checkbox" data-a="label" ${o.label !== false ? 'checked' : ''}><i></i></span></div></div>`;
+  h += `<div class="sec"><h3>Details</h3><div class="fgrid">
+    <label class="field"><span>Type</span><select data-a="cat">${CATS.map(([k, l]) => `<option value="${k}" ${o.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label class="field"><span>Room</span><select data-a="room"><option value="">None</option>${p.rooms.map((rr) => `<option value="${rr.id}" ${o.room === rr.id ? 'selected' : ''}>${esc(rr.name)}</option>`).join('')}</select></label></div>
+    <div class="toggle"><span>Built-in (measure to lock in)</span><span class="switch"><input type="checkbox" data-a="track" ${o.track ? 'checked' : ''}><i></i></span></div>
+    <div class="toggle"><span>Lock position and size</span><span class="switch"><input type="checkbox" data-a="lockobj" ${o.locked ? 'checked' : ''}><i></i></span></div>
+    <label class="field" style="margin-top:6px"><span>Notes</span><textarea rows="2" data-a="note" placeholder="Model, store, link, delivery date">${esc(o.note || '')}</textarea></label>
+    <div class="row-btns" style="margin-top:10px"><button class="btn" data-a="dup">Duplicate</button><button class="btn danger" data-a="del">Delete</button></div></div>`;
+  return h;
+}
+
+export function renderInspector(app, ref) {
+  const p = app.p, it = m.getItem(p, ref);
+  if (!it) return '';
+  const st = m.status(p, ref);
+  let h = `<div class="insp-head"><div><div class="eyebrow">${esc(kindLabel(p, it))}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</div>
+    <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || it.id)}</button></h2></div>
+    <div class="insp-actions">${st.state === 'plan' || st.state === 'partial' ? `<button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure</button>` : ringSvg(st)}<button class="icon-btn" data-a="close" aria-label="Close details">${X}</button></div></div>`;
+  if (it.kind === 'house') h += `<p class="note">${esc(p.meta.model || '')}. Plan values come from the floor plan and quote until you measure them.</p>`;
+  if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); h += `<div class="row-btns" style="margin-top:6px"><button class="btn small" data-a="sel" data-ref="rm:${r.id}">${esc(r.name)}</button><button class="btn small" data-a="view" data-v="elev" data-ref="${ref}">Wall view</button></div>`; }
+  if (it.kind === 'room') {
+    const [top, rest] = roomExtras(app, ref, it).split('\u0000');
+    h += top + measureSection(app, ref, it) + rest;
+  } else {
+    if (it.kind === 'object') h += objectSection(app, ref, it);
+    h += measureSection(app, ref, it);
+  }
+  h += finishSection(app, ref, it);
+  if (it.kind === 'opening') h += `<p class="note">${esc(it.spec || '')}${it.room ? ` · ${esc(it.room)}` : ''} · tag ${esc(it.tag)} · ${it.id}</p>`;
+  if (it.kind === 'object' && it.track) h += '';
+  return h;
+}
+
+export function bindInspector(app, el) {
+  el.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-dim],[data-a]');
+    if (!t) return;
+    if (t.dataset.dim) { const [ref, key] = t.dataset.dim.split('|'); app.openDim(ref, key); return; }
+    const a = t.dataset.a, ref = t.dataset.ref || app.sel || (app.room ? 'rm:' + app.room : null);
+    const p = app.p;
+    if (a === 'close') { if (app.sel && app.room && app.sel !== 'rm:' + app.room) app.select(null); else if (app.room) app.unfocus(); else app.select(null); }
+    else if (a === 'lock') app.lock(ref);
+    else if (a === 'unlock') app.unlock(ref);
+    else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.isMeasured(m.getItem(p, ref).dims[s.key])); if (sl) app.openDim(ref, sl.key); }
+    else if (a === 'focus') app.focusRoom(ref.slice(3));
+    else if (a === 'sel') app.select(ref, { fit: true, focus: ref.startsWith('ft:') });
+    else if (a === 'view') {
+      const it = m.getItem(p, ref);
+      if (it.kind === 'room') app.room = it.id;
+      if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); app.room = r.id; app.ui.elevEdge = it.edge; app.sel = ref; }
+      app.setView(t.dataset.v);
+    } else if (a === 'add-here') { const { openAddItem } = await import('./sheets.js'); openAddItem(app, ref.slice(3)); }
+    else if (a === 'color') {
+      const it = m.getItem(p, ref), surf = t.dataset.surf;
+      const edge = t.dataset.edge != null ? +t.dataset.edge : null;
+      const cur = surf === 'edge' ? m.wallColorRef(p, it, edge) : m.getSurface(it, surf);
+      const label = surf === 'edge' ? `${it.name}, wall ${edge + 1}` : `${it.name} · ${(m.surfacesFor(it).find((s) => s[0] === surf) || [0, surf === 'top' ? 'top' : 'body color'])[1]}`;
+      openColorPicker({
+        title: label, value: cur, p, allowNone: surf === 'edge',
+        onLibraryChange: (f) => app.commit('Add finish', (pp) => { pp.finishes.push(f); }, { quiet: true }),
+        onPick: (v) => app.commit('Change color', (pp) => {
+          const x = m.getItem(pp, ref);
+          if (surf === 'edge') x.edges[edge].finish = v || null;
+          else m.setSurface(pp, x, surf, v);
+        }),
+      });
+    } else if (a === 'rename') {
+      const it = m.getItem(p, ref);
+      const h2 = t.parentElement;
+      h2.innerHTML = `<input type="text" value="${esc(it.name)}" style="font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--surface2)">`;
+      const inp = h2.querySelector('input');
+      inp.focus(); inp.select();
+      const done = () => { const v = inp.value.trim(); if (v && v !== it.name) app.commit('Rename', (pp) => { m.getItem(pp, ref).name = v; }); else app.render(); };
+      inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); if (ev.key === 'Escape') { inp.value = it.name; inp.blur(); } });
+      inp.addEventListener('blur', done, { once: true });
+    } else if (a === 'rot' || a === 'rotd') {
+      app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); });
+    } else if (a === 'addtop') app.commit('Add top', (pp) => { const o = m.getItem(pp, ref); o.top = { color: 'f:counter', t: 1.5 }; });
+    else if (a === 'rmtop') app.commit('Remove top', (pp) => { m.getItem(pp, ref).top = null; });
+    else if (a === 'dup') {
+      const id = m.newId('o');
+      app.commit('Duplicate', (pp) => {
+        const o = m.getItem(pp, ref);
+        const c = JSON.parse(JSON.stringify(o));
+        Object.assign(c, { id, name: o.name + ' copy', x: o.x + 12, y: o.y + 12, locked: false, track: false, dims: null });
+        pp.objects.push(c);
+      });
+      app.select('ob:' + id);
+    } else if (a === 'del') {
+      const o = m.getItem(p, ref);
+      if (o.locked) { app.toast('Unlock it first'); return; }
+      if (await confirmModal(`Delete ${o.name}?`, o.track ? 'It is a built-in with lock-in measurements. Undo can bring it back.' : 'Undo can bring it back.', 'Delete', true)) {
+        app.commit('Delete item', (pp) => { pp.objects = pp.objects.filter((x) => x.id !== o.id); });
+        app.select(null);
+      }
+    }
+  });
+  el.addEventListener('change', (e) => {
+    const t = e.target, a = t.dataset.a;
+    if (!a) return;
+    const ref = app.sel;
+    const it = m.getItem(app.p, ref);
+    if (!it) return;
+    if (a === 'opacity') app.commit('Opacity', (pp) => { m.getItem(pp, ref).opacity = +t.value; });
+    else if (a === 'wire') app.commit('Wireframe', (pp) => { m.getItem(pp, ref).wire = t.checked; });
+    else if (a === 'label') app.commit('Show name', (pp) => { m.getItem(pp, ref).label = t.checked; });
+    else if (a === 'cat') app.commit('Type', (pp) => { m.getItem(pp, ref).cat = t.value; });
+    else if (a === 'room') app.commit('Room', (pp) => { m.getItem(pp, ref).room = t.value || null; m.syncObjDims(pp, m.getItem(pp, ref)); });
+    else if (a === 'lockobj') app.commit(t.checked ? 'Lock item' : 'Unlock item', (pp) => { m.setLock(pp, ref, t.checked); });
+    else if (a === 'note') app.commit('Note', (pp) => { m.getItem(pp, ref).note = t.value; });
+    else if (a === 'rotnum') { const v = parseFloat(t.value); if (isFinite(v)) app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); o.rot = ((v % 360) + 360) % 360; m.syncObjDims(pp, o); }); }
+    else if (a === 'track') {
+      if (t.checked) app.commit('Make built-in', (pp) => m.makeTracked(pp, m.getItem(pp, ref)));
+      else app.commit('Not built-in', (pp) => { const o = m.getItem(pp, ref); o.track = false; });
+    }
+  });
+  el.addEventListener('input', (e) => {
+    if (e.target.dataset.a === 'opacity') {
+      const lab = e.target.previousElementSibling;
+      if (lab) lab.textContent = `Opacity ${Math.round(e.target.value * 100)}%`;
+    }
+  });
+}

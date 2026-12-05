@@ -1,0 +1,443 @@
+// Top-down plan drawn as SVG in inches. Everything comes from the derived scene,
+// so a new measurement redraws every room, opening and object at true scale.
+import * as m from './model.js';
+import { fmtDim } from './measure.js';
+import { PanZoom } from './panzoom.js';
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
+const poly = (pts) => pts.map(P).join(' ');
+
+export function palette(light) {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (k, d) => (light ? d : (cs.getPropertyValue(k).trim() || d));
+  return {
+    ink: g('--ink', '#15201A'), muted: g('--muted', '#56645B'), faint: g('--faint', '#8A968E'), line: g('--line', '#CBD3CC'),
+    surface: g('--surface', '#FAFBF8'), canvas: g('--canvas', '#E4E9E2'), sel: g('--sel', '#DB540D'), ok: g('--ok', '#1E8A5A'),
+    warn: g('--warn', '#B87200'), win: g('--win', '#1E66B0'), door: g('--door', '#0B7A57'), idoor: g('--idoor', '#7B3FB0'),
+    wall: g('--wall', '#26322B'), room: g('--room', '#DFE5DD'), room2: g('--room2', '#D7DED5'),
+  };
+}
+
+function ring(cx, cy, r, st, pal, sw) {
+  if (st.state === 'none') return '';
+  const frac = st.total ? st.done / st.total : 0;
+  let h = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${pal.surface}" stroke="${pal.line}" stroke-width="${sw}"/>`;
+  if (st.state === 'locked') {
+    h += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${pal.ink}"/>`;
+    const k = r * 0.5;
+    h += `<rect x="${cx - k}" y="${cy - k * 0.2}" width="${k * 2}" height="${k * 1.3}" rx="${k * 0.2}" fill="${pal.surface}"/>`;
+    h += `<path d="M${cx - k * 0.6} ${cy - k * 0.2}v${-k * 0.5}a${k * 0.6} ${k * 0.6} 0 0 1 ${k * 1.2} 0v${k * 0.5}" fill="none" stroke="${pal.surface}" stroke-width="${sw}"/>`;
+  } else if (frac >= 1) {
+    h += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${pal.ok}"/>`;
+    h += `<path d="M${cx - r * 0.45} ${cy}l${r * 0.3} ${r * 0.32}l${r * 0.55} ${-r * 0.62}" fill="none" stroke="${pal.surface}" stroke-width="${sw * 1.3}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  } else if (frac > 0) {
+    const a = frac * Math.PI * 2 - Math.PI / 2;
+    const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+    h += `<path d="M${cx} ${cy - r}A${r} ${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${x} ${y}" fill="none" stroke="${pal.ok}" stroke-width="${sw * 1.6}"/>`;
+  }
+  return h;
+}
+
+// Draw a chain of dimensions along a line. segs: [{t0,t1,label,ref,key,state}]
+export function dimChain(o, origin, u, nrm, offPx, segs, s, pal) {
+  const k = 1 / s;
+  const off = offPx * k;
+  const fs = 12.5 * k, padX = 5 * k, hgt = 18 * k;
+  const at = (t, q) => [origin[0] + u[0] * t + nrm[0] * q, origin[1] + u[1] * t + nrm[1] * q];
+  let h = '';
+  const ts = new Set();
+  segs.forEach((sg) => { ts.add(sg.t0); ts.add(sg.t1); });
+  for (const t of ts) {
+    const a = at(t, 4 * k), b = at(t, off + 6 * k);
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="dimline" stroke-width="${0.9 * k}"/>`;
+  }
+  let stagger = 0;
+  segs.forEach((sg) => {
+    const a = at(sg.t0, off), b = at(sg.t1, off);
+    const cls = sg.state || 'plan';
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" class="dimline ${cls}" stroke-width="${1.1 * k}"/>`;
+    for (const q of [a, b]) {
+      const t1 = [q[0] + (u[0] + nrm[0]) * 4 * k, q[1] + (u[1] + nrm[1]) * 4 * k], t2 = [q[0] - (u[0] + nrm[0]) * 4 * k, q[1] - (u[1] + nrm[1]) * 4 * k];
+      h += `<line x1="${t1[0]}" y1="${t1[1]}" x2="${t2[0]}" y2="${t2[1]}" class="dimline ${cls}" stroke-width="${1.3 * k}"/>`;
+    }
+    const txt = (cls === 'plan' ? '≈ ' : '') + sg.label;
+    const w = (txt.length * 6.6 + 10) * k;
+    const segLen = Math.abs(sg.t1 - sg.t0) * s;
+    let q = off;
+    if (segLen < w * s + 6) { stagger = (stagger + 1) % 2; q = off + (stagger ? 22 : -22) * k; }
+    const c = at((sg.t0 + sg.t1) / 2, q);
+    const tag = sg.ref ? ` data-dim="${esc(sg.ref)}|${esc(sg.key)}"` : '';
+    h += `<g class="dimlab ${cls}"${tag}><rect x="${c[0] - w / 2}" y="${c[1] - hgt / 2}" width="${w}" height="${hgt}" rx="${4 * k}" stroke-width="${1 * k}"/>` +
+      `<text x="${c[0]}" y="${c[1] + 0.5 * k}" font-size="${fs}">${esc(txt)}</text></g>`;
+    void padX;
+  });
+  return h;
+}
+
+function onFocusEdge(sc, focus, f) {
+  const r = sc.rooms.find((x) => x.item.id === focus);
+  if (!r) return false;
+  return r.g.edges.some((e) => m.holesOnEdge({ openings: [], features: [f] }, e, 0, 7).length);
+}
+
+export function dimState(app, ref, key) {
+  const it = m.getItem(app.p, ref);
+  if (!it || !it.dims || !it.dims[key]) return 'free';
+  if (app.kp && app.kp.ref === ref && app.kp.key === key) return 'active';
+  if (!m.isMeasured(it.dims[key])) return 'plan';
+  const bad = m.checks(app.p, ref).some((c) => !c.ok);
+  return bad ? 'warn' : 'done';
+}
+
+export function drawPlan(app, s, pal, opt = {}) {
+  const p = app.p, sc = app.scene, M = sc.M, k = 1 / s;
+  const finish = app.ui.color === 'finish';
+  const sel = opt.noSel ? null : app.sel;
+  const focus = app.room;
+  let h = '';
+
+  // outdoor pieces
+  for (const st of sc.structures) {
+    const it = st.item, isAwn = it.type === 'awning';
+    const isSel = sel === st.ref;
+    const col = m.resolveColor(p, it.finish && it.finish.surface, '#BAB7AF');
+    const stt = m.status(p, st.ref).state;
+    h += `<g data-ref="${st.ref}"><polygon points="${poly(st.corners)}" fill="${isAwn ? 'none' : col}" fill-opacity="${isAwn ? 0 : 0.8}" stroke="${isSel ? pal.sel : isAwn ? col : pal.faint}" stroke-width="${(isSel ? 2.4 : 1.2) * k}" ${isAwn || stt === 'plan' ? `stroke-dasharray="${6 * k} ${4 * k}"` : ''} ${isAwn ? 'pointer-events="stroke"' : ''}/></g>`;
+  }
+
+  // rooms
+  sc.rooms.forEach(({ item: r, g, ref }, i) => {
+    const dim = focus && focus !== r.id;
+    const fill = finish ? m.resolveColor(p, r.finish && r.finish.floor, pal.room) : (i % 2 ? pal.room2 : pal.room);
+    const isSel = sel === ref;
+    h += `<g data-ref="${ref}" opacity="${dim ? 0.35 : 1}"><polygon points="${poly(g.pts)}" fill="${fill}" fill-opacity="${finish ? 0.75 : 1}" stroke="${isSel ? pal.sel : 'none'}" stroke-width="${2.2 * k}"/></g>`;
+  });
+  // room faces
+  sc.rooms.forEach(({ item: r, g }) => {
+    const dim = focus && focus !== r.id;
+    for (const e of g.edges) {
+      if (e.type === 'open') {
+        if (focus === r.id || sel === 'rm:' + r.id) h += `<line x1="${e.a[0]}" y1="${e.a[1]}" x2="${e.b[0]}" y2="${e.b[1]}" stroke="${pal.faint}" stroke-width="${1 * k}" stroke-dasharray="${3 * k} ${4 * k}" pointer-events="none"/>`;
+        continue;
+      }
+      const col = finish ? m.resolveColor(p, m.wallColorRef(p, r, e.i), pal.wall) : pal.wall;
+      h += `<line x1="${e.a[0]}" y1="${e.a[1]}" x2="${e.b[0]}" y2="${e.b[1]}" stroke="${finish ? pal.wall : col}" stroke-width="${1.4 * k}" opacity="${dim ? 0.4 : 1}" stroke-linecap="square" pointer-events="none"/>`;
+      if (finish) {
+        const q = 2.2 * k;
+        h += `<line x1="${e.a[0] + e.n[0] * q}" y1="${e.a[1] + e.n[1] * q}" x2="${e.b[0] + e.n[0] * q}" y2="${e.b[1] + e.n[1] * q}" stroke="${col}" stroke-width="${2.6 * k}" opacity="${dim ? 0.4 : 1}" pointer-events="none"/>`;
+      }
+    }
+    if (g.closureLen > 0.5 && m.isMeasured(r.dims.e0)) {
+      const a = g.edges[g.edges.length - 1].b, b = g.pts[0];
+      h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pal.warn}" stroke-width="${2 * k}" pointer-events="none"/>`;
+    }
+  });
+
+  // exterior wall band
+  const L = M.L, D = M.D, ex = M.ext;
+  const body = finish ? m.resolveColor(p, p.house.finish && p.house.finish.body, pal.wall) : pal.wall;
+  const houseSel = sel === 'house';
+  const hst = m.status(p, 'house').state;
+  h += `<path data-ref="house" d="M0 0H${L}V${D}H0Z M${ex} ${ex}V${D - ex}H${L - ex}V${ex}Z" fill="${body}" fill-rule="evenodd" fill-opacity="${finish ? 1 : 0.9}" stroke="${houseSel ? pal.sel : pal.wall}" stroke-width="${(houseSel ? 2.6 : 1.2) * k}" ${hst === 'plan' && !houseSel ? `stroke-dasharray="${8 * k} ${4 * k}"` : ''}/>`;
+
+  // exterior openings
+  for (const o of sc.openings) {
+    const it = o.item, isSel = sel === o.ref, st = m.status(p, o.ref).state;
+    const pts = [m.wallOutPoint(M, it.wall, o.s, 0), m.wallOutPoint(M, it.wall, o.e, 0), m.wallOutPoint(M, it.wall, o.e, -ex), m.wallOutPoint(M, it.wall, o.s, -ex)];
+    const base = it.type === 'window' ? pal.win : pal.door;
+    const fillCol = finish ? m.resolveColor(p, it.finish && (it.type === 'window' ? it.finish.glass : it.finish.door), base) : pal.surface;
+    const dash = st === 'plan' && !isSel ? `stroke-dasharray="${3 * k} ${2 * k}"` : '';
+    h += `<g data-ref="${o.ref}"><polygon points="${poly(pts)}" fill="${fillCol}" stroke="${isSel ? pal.sel : base}" stroke-width="${(isSel ? 2.6 : st === 'plan' ? 1.4 : 2) * k}" ${dash}/>`;
+    if (it.type === 'window') { const a = m.wallOutPoint(M, it.wall, o.s, -ex / 2), b = m.wallOutPoint(M, it.wall, o.e, -ex / 2); h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${isSel ? pal.sel : base}" stroke-width="${1 * k}"/>`; }
+    if (st === 'locked' || st === 'complete') {
+      const c = m.wallOutPoint(M, it.wall, (o.s + o.e) / 2, -ex / 2);
+      h += `<circle cx="${c[0]}" cy="${c[1]}" r="${2.4 * k}" fill="${st === 'locked' ? pal.ink : pal.ok}"/>`;
+    }
+    // hit area
+    const hp = [m.wallOutPoint(M, it.wall, o.s, 10 * k), m.wallOutPoint(M, it.wall, o.e, 10 * k), m.wallOutPoint(M, it.wall, o.e, -ex - 10 * k), m.wallOutPoint(M, it.wall, o.s, -ex - 10 * k)];
+    h += `<polygon points="${poly(hp)}" fill="transparent"/></g>`;
+  }
+
+  // interior doors
+  for (const f of sc.features) {
+    const isSel = sel === f.ref, st = m.status(p, f.ref).state;
+    const n = f.edge.n, t = 4.5;
+    const pts = [f.a, f.b, [f.b[0] - n[0] * t, f.b[1] - n[1] * t], [f.a[0] - n[0] * t, f.a[1] - n[1] * t]];
+    const col = finish ? m.resolveColor(p, f.item.finish && f.item.finish.door, pal.idoor) : pal.surface;
+    const dim = focus && focus !== f.room.id && !onFocusEdge(sc, focus, f);
+    h += `<g data-ref="${f.ref}" opacity="${dim ? 0.5 : 1}"><polygon points="${poly(pts)}" fill="${col}" stroke="${isSel ? pal.sel : pal.idoor}" stroke-width="${(isSel ? 2.4 : 1.4) * k}" ${st === 'plan' && !isSel ? `stroke-dasharray="${3 * k} ${2 * k}"` : ''}/>`;
+    const hp = [[f.a[0] + n[0] * 8 * k, f.a[1] + n[1] * 8 * k], [f.b[0] + n[0] * 8 * k, f.b[1] + n[1] * 8 * k], [f.b[0] - n[0] * (t + 8 * k), f.b[1] - n[1] * (t + 8 * k)], [f.a[0] - n[0] * (t + 8 * k), f.a[1] - n[1] * (t + 8 * k)]];
+    h += `<polygon points="${poly(hp)}" fill="transparent"/></g>`;
+  }
+
+  // room labels
+  sc.rooms.forEach(({ item: r, g, ref }) => {
+    const dim = focus && focus !== r.id;
+    const isSel = sel === ref;
+    if (dim) return;
+    const big = Math.min(g.bbox[2] - g.bbox[0], g.bbox[3] - g.bbox[1]) * s;
+    if (r.tiny && big < 70 && !isSel && focus !== r.id) return;
+    if (big < 34 && !isSel) return;
+    const roomW = (g.bbox[2] - g.bbox[0]) * s;
+    const name = r.name.toUpperCase();
+    let fpx = Math.min(13, Math.max(10, big / 9));
+    const need = (px) => name.length * px * 0.56 + px * 1.6;
+    if (need(fpx) > roomW * 0.92) fpx = Math.max(7.5, (roomW * 0.92) / (name.length * 0.56 + 1.6));
+    const st = m.status(p, ref);
+    const [x, y] = g.lp;
+    if (need(fpx) > roomW * 0.98 && !isSel && focus !== r.id) { h += `<g pointer-events="none">${ring(x, y, 5 * k, st, pal, 1.4 * k)}</g>`; return; }
+    const fs = fpx * k;
+    const tw = name.length * fs * 0.52;
+    h += `<g pointer-events="none"><text x="${x + 7 * k}" y="${y}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" letter-spacing="${0.06 * fs}" paint-order="stroke" stroke="${finish ? pal.surface : 'none'}" stroke-width="${finish ? 2.5 * k : 0}">${esc(name)}</text>`;
+    h += ring(x - tw / 2 - 3 * k, y, 5 * k, st, pal, 1.4 * k) + '</g>';
+    if (big > 120 || isSel || focus === r.id) {
+      const w = g.bbox[2] - g.bbox[0], d = g.bbox[3] - g.bbox[1];
+      h += `<text x="${x + 7 * k}" y="${y + fs * 1.3}" font-size="${fs * 0.85}" text-anchor="middle" dominant-baseline="central" fill="${pal.faint}" font-family="Barlow, system-ui" pointer-events="none">${fmtDim(w)} × ${fmtDim(d)}</text>`;
+    }
+  });
+
+  // objects
+  const drag = app.dragTemp;
+  for (const so of sc.objects) {
+    const o = so.item;
+    if (app.ui.objects === false) continue;
+    let corners = so.corners;
+    if (drag && drag.id === o.id) corners = m.objCorners(Object.assign({}, o, { x: drag.x, y: drag.y }));
+    const isSel = sel === so.ref;
+    const body = m.resolveColor(p, o.color, '#7E95AD');
+    const topCol = o.top ? m.resolveColor(p, o.top.color, body) : body;
+    const st = m.status(p, so.ref).state;
+    const dim = focus && o.room !== focus;
+    const dash = o.track && st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : '';
+    if (o.wire) {
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="transparent" stroke="${isSel ? pal.sel : body}" stroke-width="${(isSel ? 2.4 : 1.6) * k}" ${dash || `stroke-dasharray="${5 * k} ${3 * k}"`}/></g>`;
+    } else if (!finish) {
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${pal.surface}" fill-opacity="0.92" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.75}" ${dash}/></g>`;
+    } else {
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${topCol}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : o.top ? body : pal.ink}" stroke-width="${(isSel ? 2.4 : o.top ? 2.2 : 0.9) * k}" stroke-opacity="${isSel ? 1 : 0.7}" ${dash}/></g>`;
+    }
+    const bb = m.bbox(corners);
+    const minPx = Math.min(o.w, o.d) * s;
+    if (o.label !== false && (minPx > 26 || isSel)) {
+      const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+      const fs = Math.min(11.5, Math.max(9, minPx / 4)) * k;
+      h += `<text x="${cx}" y="${cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" pointer-events="none" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}">${esc(o.name)}</text>`;
+    }
+  }
+
+  // selection dimensions
+  if (!opt.noDims) h += selectionDims(app, s, pal);
+
+  // corner badges
+  for (const [kk, c] of Object.entries({ A: [0, 0], B: [L, 0], C: [L, D], D: [0, D] })) {
+    const dx = kk === 'A' || kk === 'D' ? -1 : 1, dy = kk === 'A' || kk === 'B' ? -1 : 1;
+    const x = c[0] + dx * 13 * k, y = c[1] + dy * 13 * k;
+    h += `<g pointer-events="none"><circle cx="${x}" cy="${y}" r="${9.5 * k}" fill="${pal.ink}"/><text x="${x}" y="${y + 0.5 * k}" font-size="${12 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.surface}" font-family="Barlow Condensed, system-ui" font-weight="700">${kk}</text></g>`;
+  }
+
+  // snap guides
+  if (drag && drag.guides) {
+    for (const gd of drag.guides) {
+      if (gd.axis === 'x') h += `<line x1="${gd.v}" y1="-1000" x2="${gd.v}" y2="${D + 1000}" stroke="${pal.sel}" stroke-width="${1 * k}" stroke-dasharray="${4 * k} ${3 * k}" pointer-events="none"/>`;
+      else h += `<line x1="-1000" y1="${gd.v}" x2="${L + 1000}" y2="${gd.v}" stroke="${pal.sel}" stroke-width="${1 * k}" stroke-dasharray="${4 * k} ${3 * k}" pointer-events="none"/>`;
+    }
+  }
+  return h;
+}
+
+function selectionDims(app, s, pal) {
+  const p = app.p, sc = app.scene, M = sc.M;
+  const sel = app.sel;
+  let h = '';
+  const ds = (ref, key) => dimState(app, ref, key);
+  const v = (it, key) => m.val(it.dims[key]);
+  const showHouse = !sel || sel === 'house';
+  if (showHouse && !app.room) {
+    const L = M.L, D = M.D;
+    h += dimChain(null, [0, 0], [1, 0], [0, -1], 34, [{ t0: 0, t1: L, label: fmtDim(v(p.house, 'back')), ref: 'house', key: 'back', state: ds('house', 'back') }], s, pal);
+    h += dimChain(null, [0, D], [1, 0], [0, 1], 34, [{ t0: 0, t1: L, label: fmtDim(v(p.house, 'front')), ref: 'house', key: 'front', state: ds('house', 'front') }], s, pal);
+    h += dimChain(null, [0, 0], [0, 1], [-1, 0], 34, [{ t0: 0, t1: D, label: fmtDim(v(p.house, 'left')), ref: 'house', key: 'left', state: ds('house', 'left') }], s, pal);
+    h += dimChain(null, [L, 0], [0, 1], [1, 0], 34, [{ t0: 0, t1: D, label: fmtDim(v(p.house, 'right')), ref: 'house', key: 'right', state: ds('house', 'right') }], s, pal);
+    if (sel === 'house') {
+      const len = Math.hypot(L, D);
+      h += dimChain(null, [0, 0], [L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagAC')), ref: 'house', key: 'diagAC', state: ds('house', 'diagAC') }], s, pal);
+      h += `<line x1="0" y1="0" x2="${L}" y2="${D}" stroke="${pal.muted}" stroke-width="${1 / s}" stroke-dasharray="${6 / s} ${4 / s}" pointer-events="none"/>`;
+      h += `<line x1="${L}" y1="0" x2="0" y2="${D}" stroke="${pal.muted}" stroke-width="${1 / s}" stroke-dasharray="${6 / s} ${4 / s}" pointer-events="none"/>`;
+      h += dimChain(null, [L, 0], [-L / len, D / len], [0, 0], 0, [{ t0: len * 0.3, t1: len * 0.7, label: fmtDim(v(p.house, 'diagBD')), ref: 'house', key: 'diagBD', state: ds('house', 'diagBD') }], s, pal);
+    }
+  }
+  if (!sel) {
+    if (app.room) h += roomDims(app, 'rm:' + app.room, s, pal);
+    return h;
+  }
+  const it = m.getItem(p, sel);
+  if (!it) return h;
+  if (it.kind === 'opening' || it.kind === 'structure') {
+    const so = (it.kind === 'opening' ? sc.openings : sc.structures).find((x) => x.ref === sel);
+    const W = m.WALLS[it.wall];
+    const origin = m.wallPoint(M, it.wall, 0), u = m.wallDir(it.wall), out = m.OUT[it.wall];
+    const extra = it.kind === 'structure' ? (so.o + so.d) * s : 0;
+    h += dimChain(null, origin, u, out, 30 + extra, [
+      { t0: 0, t1: so.s, label: fmtDim(so.s), ref: sel, key: 'fromA', state: ds(sel, 'fromA') },
+      { t0: so.s, t1: so.e, label: fmtDim(so.w), ref: sel, key: 'width', state: ds(sel, 'width') },
+      { t0: so.e, t1: so.len, label: fmtDim(it.dims.fromB.val != null ? it.dims.fromB.val : so.len - so.e), ref: sel, key: 'fromB', state: ds(sel, 'fromB') },
+    ], s, pal);
+    h += dimChain(null, origin, u, out, 80 + extra, [{ t0: 0, t1: so.len, label: `${W.a}–${W.b} ${fmtDim(so.len)}`, ref: 'house', key: it.wall, state: ds('house', it.wall) }], s, pal);
+    if (it.kind === 'structure') {
+      const base = m.wallOutPoint(M, it.wall, so.e, 0);
+      h += dimChain(null, base, out, [u[0], u[1]], 26, [{ t0: so.o, t1: so.o + so.d, label: fmtDim(so.d), ref: sel, key: 'depth', state: ds(sel, 'depth') }], s, pal);
+    }
+  } else if (it.kind === 'room') {
+    h += roomDims(app, sel, s, pal);
+  } else if (it.kind === 'feature') {
+    if (app.room) h += roomDims(app, 'rm:' + app.room, s, pal, true);
+    const f = sc.features.find((x) => x.ref === sel);
+    const e = f.edge;
+    h += dimChain(null, e.a, e.u, e.n, 30, [
+      { t0: 0, t1: f.s, label: fmtDim(f.s), ref: sel, key: 'fromStart', state: ds(sel, 'fromStart') },
+      { t0: f.s, t1: f.e, label: fmtDim(f.w), ref: sel, key: 'width', state: ds(sel, 'width') },
+      { t0: f.e, t1: e.len, label: fmtDim(it.dims.fromEnd.val != null ? it.dims.fromEnd.val : e.len - f.e), ref: sel, key: 'fromEnd', state: ds(sel, 'fromEnd') },
+    ], s, pal);
+  } else if (it.kind === 'object') {
+    h += objectDims(app, it, s, pal);
+  }
+  return h;
+}
+
+function roomDims(app, ref, s, pal, faint) {
+  const p = app.p;
+  const r = m.getItem(p, ref);
+  if (!r) return '';
+  const g = app.scene.rooms.find((x) => x.ref === ref).g;
+  let h = '';
+  g.edges.forEach((e) => {
+    if (e.len * s < 18) return;
+    const key = 'e' + e.i;
+    h += dimChain(null, e.a, e.u, e.n, 16, [{ t0: 0, t1: e.len, label: fmtDim(e.len), ref, key, state: dimState(app, ref, key) }], s, pal);
+  });
+  if (!faint) {
+    g.pts.forEach((pt, i) => {
+      const e = g.edges[i], prev = g.edges[(i - 1 + g.edges.length) % g.edges.length];
+      const dx = (e.n[0] + prev.n[0]), dy = (e.n[1] + prev.n[1]);
+      const L = Math.hypot(dx, dy) || 1;
+      const c = [pt[0] + (dx / L) * 9 / s, pt[1] + (dy / L) * 9 / s];
+      h += `<g pointer-events="none"><circle cx="${c[0]}" cy="${c[1]}" r="${7 / s}" fill="${pal.ink}"/><text x="${c[0]}" y="${c[1] + 0.4 / s}" font-size="${9.5 / s}" text-anchor="middle" dominant-baseline="central" fill="${pal.surface}" font-family="Barlow Condensed, system-ui" font-weight="700">${i + 1}</text></g>`;
+    });
+    const hc = [g.lp[0], g.lp[1] + 34 / s];
+    const st = dimState(app, ref, 'h');
+    const txt = (st === 'plan' ? '≈ ' : '') + 'Ceiling ' + fmtDim(m.val(r.dims.h));
+    const w = (txt.length * 6.4 + 12) / s;
+    h += `<g class="dimlab ${st}" data-dim="${ref}|h"><rect x="${hc[0] - w / 2}" y="${hc[1] - 9 / s}" width="${w}" height="${18 / s}" rx="${4 / s}" stroke-width="${1 / s}"/><text x="${hc[0]}" y="${hc[1] + 0.5 / s}" font-size="${12 / s}">${esc(txt)}</text></g>`;
+  }
+  return h;
+}
+
+function objectDims(app, o, s, pal) {
+  const p = app.p, ref = 'ob:' + o.id;
+  const drag = app.dragTemp && app.dragTemp.id === o.id ? app.dragTemp : null;
+  const oo = drag ? Object.assign({}, o, { x: drag.x, y: drag.y }) : o;
+  const c = m.objCorners(oo);
+  const st = (key) => (o.track ? dimState(app, ref, key) : app.kp && app.kp.ref === ref && app.kp.key === key ? 'active' : 'free');
+  let h = '';
+  const e01 = [c[1][0] - c[0][0], c[1][1] - c[0][1]], L01 = Math.hypot(...e01);
+  const e12 = [c[2][0] - c[1][0], c[2][1] - c[1][1]], L12 = Math.hypot(...e12);
+  const u1 = [e01[0] / L01, e01[1] / L01], u2 = [e12[0] / L12, e12[1] / L12];
+  h += dimChain(null, c[0], u1, [-u2[0], -u2[1]], 18, [{ t0: 0, t1: L01, label: fmtDim(o.w), ref, key: 'w', state: st('w') }], s, pal);
+  h += dimChain(null, c[1], u2, u1, 18, [{ t0: 0, t1: L12, label: fmtDim(o.d), ref, key: 'd', state: st('d') }], s, pal);
+  const room = o.room ? app.scene.rooms.find((r) => r.item.id === o.room) : null;
+  if (room) {
+    const rb = room.g.bbox, bb = m.objBox(oo);
+    const cy = (bb[1] + bb[3]) / 2, cx = (bb[0] + bb[2]) / 2;
+    const seg = (a, b, key, label) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 0.5) return '';
+      const u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      return dimChain(null, a, u, [0, 0], 0, [{ t0: 0, t1: len, label, ref, key, state: st(key) }], s, pal);
+    };
+    h += seg([rb[0], cy], [bb[0], cy], 'offL', fmtDim(bb[0] - rb[0]));
+    h += seg([cx, rb[1]], [cx, bb[1]], 'offB', fmtDim(bb[1] - rb[1]));
+    if (!o.track) {
+      h += seg([bb[2], cy], [rb[2], cy], 'offR', fmtDim(rb[2] - bb[2]));
+      h += seg([cx, bb[3]], [cx, rb[3]], 'offF', fmtDim(rb[3] - bb[3]));
+    }
+  }
+  return h;
+}
+
+export class PlanView {
+  constructor(svg, app) {
+    this.svg = svg; this.app = app;
+    this.pz = new PanZoom(svg, {
+      insets: () => app.insets(),
+      onView: () => this.render(),
+      onTap: (e, t) => this.tap(t),
+      onDoubleTap: (e, t, w) => this.dbl(t, w, e),
+      dragStart: (e, t, w) => this.dragStart(t, w),
+      drag: (w) => this.drag(w),
+      dragEnd: (w, cancel) => this.dragEnd(cancel),
+      minS: 0.08, maxS: 30,
+    });
+  }
+  fitHouse() {
+    const sc = this.app.scene;
+    let bb = [-30, -30, sc.M.L + 30, sc.M.D + 30];
+    for (const st of sc.structures) { const b = m.bbox(st.corners); bb = [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.max(bb[2], b[2]), Math.max(bb[3], b[3])]; }
+    this.pz.fit(bb, 62);
+  }
+  fitBox(bb, pad = 50) { this.pz.fit(bb, pad); }
+  tap(t) {
+    const app = this.app;
+    const dl = t.closest && t.closest('[data-dim]');
+    if (dl) { const [ref, key] = dl.getAttribute('data-dim').split('|'); app.openDim(ref, key); return; }
+    const it = t.closest && t.closest('[data-ref]');
+    if (it) {
+      const ref = it.getAttribute('data-ref');
+      if (app.room && ref.startsWith('rm:') && ref !== 'rm:' + app.room) { app.focusRoom(ref.slice(3)); return; }
+      app.select(ref === app.sel && ref.startsWith('rm:') ? ref : ref);
+      return;
+    }
+    app.select(null);
+  }
+  dbl(t, w, e) {
+    const it = t.closest && t.closest('[data-ref]');
+    const ref = it && it.getAttribute('data-ref');
+    if (ref && ref.startsWith('rm:')) { this.app.focusRoom(ref.slice(3)); return; }
+    this.pz.zoomAt(2, e.clientX, e.clientY);
+  }
+  dragStart(t, w) {
+    const app = this.app;
+    const it = t.closest && t.closest('[data-ref]');
+    if (!it) return false;
+    const ref = it.getAttribute('data-ref');
+    if (ref !== app.sel || !ref.startsWith('ob:')) return false;
+    const o = m.getItem(app.p, ref);
+    if (!o || o.locked) { app.toast('This item is locked'); return false; }
+    if (o.track && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB))) { app.toast('Its position is measured. Clear the position measurements to move it.'); return false; }
+    this.dragO = { o, dx: o.x - w[0], dy: o.y - w[1] };
+    return true;
+  }
+  drag(w) {
+    if (!this.dragO) return;
+    const app = this.app, { o, dx, dy } = this.dragO;
+    const snap = app.p.settings.snap !== false;
+    const r = snap ? m.snapObject(app.p, app.scene, o, w[0] + dx, w[1] + dy, { grid: app.p.settings.grid || 0, tol: 10 / this.pz.s }) : { x: w[0] + dx, y: w[1] + dy, guides: [] };
+    app.dragTemp = { id: o.id, x: r.x, y: r.y, guides: r.guides };
+    this.render();
+  }
+  dragEnd(cancel) {
+    const app = this.app, d = app.dragTemp;
+    this.dragO = null;
+    app.dragTemp = null;
+    if (!d || cancel) { this.render(); return; }
+    app.moveObject(d.id, d.x, d.y);
+  }
+  render() {
+    const app = this.app;
+    if (!app.scene) return;
+    const pal = palette(false);
+    this.svg.style.background = pal.canvas;
+    this.svg.innerHTML = drawPlan(app, this.pz.s, pal);
+    if (!this.svg.getAttribute('viewBox')) this.pz.apply();
+  }
+}

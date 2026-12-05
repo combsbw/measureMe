@@ -1,0 +1,147 @@
+# measureMe data and update format
+
+Everything the app shows comes from one project object (`data/seed.json` is the starting copy; each device keeps its live copy in IndexedDB). All lengths are **inches** as numbers (75.625 = 6' 3 5/8"). Angles are degrees.
+
+## Coordinates
+
+```
+        A ───────── back wall (A→B) ───────── B
+        │  x →                                │
+  left  │  y ↓                                │ right end
+  end   │                                     │ (B→C)
+ (A→D)  │                                     │
+        D ───────── front wall (D→C) ──────── C
+```
+
+- `x` runs along the house from the left end wall (A–D), `y` from the back wall (A–B) toward the front, `z` is up from the finished floor.
+- The plan box is 912 × 360 (76' × 30') to the **outside face** of the siding. The two halves meet at the marriage line, y = 180. They are one house in the model.
+- Exterior walls are 6.5" thick in the plan (`house.dims.extWall`).
+- Front entry is on the front wall (D–C), the dining slider on the back wall, the primary bedroom slider on the left end, the back door on the right end near B.
+
+## Measurements ("dims")
+
+Every measurable value is a dim:
+
+```json
+{ "plan": 401, "val": null, "at": null, "hist": [] }
+```
+
+- `plan` is the estimate from drawings. `val` is the field measurement (null = **unverified**). `at` is when it was measured. `hist` keeps earlier values.
+- Views use `val` when present, else `plan`. So entering a measurement moves things at true scale everywhere.
+- An item is **locked** (`locked: true`) when the owner confirms all its required dims. Updates never change a locked item.
+
+## Refs
+
+Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<id>` (outdoor structure), `rm:<id>` (room), `ft:<id>` (interior door or opening on a room wall), `ob:<id>` (object).
+
+## Collections
+
+### house
+`dims`: `back`, `right`, `front`, `left` (outside lengths), `diagAC`, `diagBD` (square check), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
+`roof`: `{ pitch, eave, overhang }`. `entry`: front accent gable centered on door `F7`. `finish`: `body`, `trim`, `accent`, `roof`, `skirting`, `lights`.
+
+### openings (exterior windows and doors)
+```json
+{ "id": "F7", "kind": "opening", "type": "door|slider|window", "wall": "front", "tag": "Front", "name": "Front door",
+  "dims": { "fromA": {...}, "width": {...}, "fromB": {...}, "height": {...}, "sill": {...}, "inW": {...}, "inH": {...} },
+  "finish": { "door": "f:extdoor", "frame": "f:winframe", "glass": "f:glass", "trim": "f:trimint" } }
+```
+`fromA` = wall's first corner to the near edge, `fromB` = second corner to the far edge (corners per wall: back A→B, right B→C, front D→C, left A→D). Lock-in needs fromA + width + fromB (they must add up to the wall) plus height (and sill for windows). `inW`/`inH` are optional inside-trim sizes for window coverings.
+
+### structures (outdoor: porch, steps, landing, pad, patio, awning, strip)
+Same along-wall dims as openings plus `depth` (out from the house), `out` (gap from house wall to near edge), `height` (top above grade). `type: "awning"` draws as a roof outline. Steps may carry `steps: { count, tread }`.
+These are **not in the starting data** at the owner's request. Add them with an update when ready.
+
+### rooms
+```json
+{ "id": "liv", "kind": "room", "name": "Living room",
+  "anchor": { "c": "D", "dx": 206, "dy": -6.5, "ext": [0, -1] },
+  "edges": [ { "dir": -90, "type": "int|ext|open", "finish": null }, ... ],
+  "dims": { "e0": {...}, "e1": {...}, "h": {...} },
+  "finish": { "walls": "f:wall", "ceiling": "f:ceiling", "floor": "f:carpet", "trim": "f:trimint" },
+  "features": [ ...interior doors... ] }
+```
+- The room outline is walked from the anchor: each edge goes `dims.eN` inches in direction `dir` (0 = +x, 90 = +y). Edges are the finished interior faces.
+- The anchor hangs off a house corner (`c`) so rooms move when the house is measured. `ext` says which offset includes the exterior wall thickness.
+- Edge `type`: `ext` exterior wall, `int` partition, `open` no wall (open plan). Open edges are not required for lock-in.
+
+### features (interior doors on a room edge)
+```json
+{ "id": "D5", "kind": "feature", "type": "door|double|bifold|pocket|slider|opening", "name": "Hidden pantry door", "edge": 1,
+  "dims": { "fromStart": {...}, "width": {...}, "fromEnd": {...}, "height": {...} }, "finish": { "door": "f:door", "trim": "f:trimint" } }
+```
+`fromStart` is measured from the edge's start corner (corner `edge+1` on the plan), `fromEnd` from the next corner.
+
+### objects (furniture, cabinets, appliances, coverings, decor)
+```json
+{ "id": "sofa1", "kind": "object", "name": "Sofa", "cat": "furniture|cabinet|appliance|fixture|covering|decor|other",
+  "room": "liv", "x": 300, "y": 300, "z": 0, "w": 84, "d": 38, "h": 34, "rot": 0,
+  "color": "#7E95AD", "opacity": 1, "wire": false, "top": { "color": "f:counter", "t": 1.5 }, "label": true,
+  "track": false, "locked": false, "note": "" }
+```
+- `x, y` is the **center** in house coordinates. `w` runs along the object's own x axis, `d` along its y axis, `rot` turns it clockwise as seen on the plan.
+- `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item).
+
+### finishes (paint and material library)
+```json
+{ "id": "onyx", "name": "Onyx", "brand": "Factory exterior", "code": "1011-7", "sheen": "", "hex": "#2B2E33",
+  "type": "paint|stain|flooring|cabinet|counter|tile|appliance|fixture|material|roofing|glass|fabric", "note": "", "confirmed": false }
+```
+Any color field takes either `"#RRGGBB"` or `"f:<finishId>"`. A library finish updates everywhere it is used.
+
+## Design updates
+
+An update is a JSON file in `updates/`, listed in `updates/index.json`. The app checks the list when it is online and offers each new update. The owner can also import an update file from the menu.
+
+```json
+{
+  "schema": "measureme-update/1",
+  "id": "2026-12-10-living-room",
+  "title": "Living room furniture",
+  "summary": "Sofa, rug and two chairs from the sketch",
+  "date": "2026-12-10",
+  "ops": [ ... ]
+}
+```
+
+`updates/index.json`:
+```json
+{ "updates": [ { "id": "2026-12-10-living-room", "file": "2026-12-10-living-room.json", "title": "Living room furniture", "date": "2026-12-10", "summary": "Sofa, rug and two chairs" } ] }
+```
+
+### Ops
+
+| op | fields | does |
+|---|---|---|
+| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms` or `finishes`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. |
+| `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
+| `update` | `ref`, `set` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). |
+| `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
+| `measure` | `ref`, `key`, `val`, `note?`, `force?` | Record a field measurement. Skipped if already measured unless `force`. Use only for numbers the owner measured. |
+| `remove` | `ref`, `force?` | Remove an item. Skipped if it has measurements or is locked unless `force`. |
+| `assign` | `ref`, `surface`, `value`, `edge?` | Set a color: `"#RRGGBB"` or `"f:id"`. For a single room wall pass `edge`. |
+| `setFinish` | `id`, `set` | Add or edit a library finish. |
+| `note` | `text` | Add a note to the project. |
+
+Rules the app enforces: locked items are never changed, measured values are never overwritten (except `measure` with `force`), and a snapshot is saved before an update is applied.
+
+### Examples
+
+Sofa centered on the living room front windows, 18" off the wall:
+```json
+{ "op": "add", "collection": "objects", "item": { "id": "sofa1", "name": "Sofa", "cat": "furniture", "room": "liv", "x": 303, "y": 316.5, "w": 84, "d": 38, "h": 34, "rot": 180, "color": "#6F7F72" } }
+```
+
+Back patio pad, 12' x 24', flush to the back wall:
+```json
+{ "op": "add", "collection": "structures", "item": { "id": "DR-D", "type": "pad", "name": "Back patio pad", "wall": "back",
+  "dims": { "fromA": 227, "width": 288, "fromB": 397, "depth": 144, "out": 0, "height": 4 }, "finish": { "surface": "f:concrete" } } }
+```
+
+Paint the primary bedroom:
+```json
+{ "op": "setFinish", "id": "sw7029", "set": { "name": "Agreeable Gray", "brand": "Sherwin-Williams", "code": "SW 7029", "sheen": "Eggshell", "hex": "#D1CBC1", "type": "paint" } },
+{ "op": "assign", "ref": "rm:pbr", "surface": "walls", "value": "f:sw7029" }
+```
+
+Room ids: `pb` primary bath, `tr` toilet room, `wic` walk-in wardrobe, `hp` hidden pantry, `kit` kitchen, `din` dining, `b3` bedroom 3, `b3w` bed 3 wardrobe, `coat` coat closet, `fau` furnace and water heater, `b2a` bath 2, `ut` utility, `pbr` primary bedroom, `liv` living room, `ent` entry, `hall` hall, `den` den, `b2c` bed 2 closet, `b2` bedroom 2, `b2b` bed 2 bath, `fam` family room.

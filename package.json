@@ -1,0 +1,14 @@
+{
+  "name": "measureme",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Offline PWA to measure, verify, lock in and plan the Giant Sequoia house.",
+  "scripts": {
+    "test": "node tests/run.mjs",
+    "seed": "node tools/build-seed.mjs",
+    "validate": "node tools/validate-update.mjs",
+    "bump": "node tools/bump-sw.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}

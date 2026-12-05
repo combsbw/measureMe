@@ -1,0 +1,4816 @@
+{
+ "schema": "measureme/1",
+ "id": "giant-sequoia",
+ "name": "Giant Sequoia",
+ "meta": {
+  "model": "Clayton Inspiration ING762G Giant Sequoia",
+  "size": "76' x 30' nominal",
+  "quote": "42843",
+  "note": "Plan values come from the floor plan and quote. Every dimension starts unverified.",
+  "created": "2026-12-05T20:27:44.564Z",
+  "rev": 0
+ },
+ "settings": {
+  "tol": 0.25,
+  "grid": 0.5,
+  "snap": true
+ },
+ "house": {
+  "id": "house",
+  "kind": "house",
+  "name": "House",
+  "dims": {
+   "back": {
+    "plan": 912,
+    "val": null,
+    "at": null
+   },
+   "right": {
+    "plan": 360,
+    "val": null,
+    "at": null
+   },
+   "front": {
+    "plan": 912,
+    "val": null,
+    "at": null
+   },
+   "left": {
+    "plan": 360,
+    "val": null,
+    "at": null
+   },
+   "diagAC": {
+    "plan": 980.5,
+    "val": null,
+    "at": null
+   },
+   "diagBD": {
+    "plan": 980.5,
+    "val": null,
+    "at": null
+   },
+   "floorH": {
+    "plan": 30,
+    "val": null,
+    "at": null
+   },
+   "wallH": {
+    "plan": 112,
+    "val": null,
+    "at": null
+   },
+   "extWall": {
+    "plan": 6.5,
+    "val": null,
+    "at": null
+   }
+  },
+  "roof": {
+   "pitch": 2.57,
+   "eave": 0,
+   "overhang": 0
+  },
+  "entry": {
+   "door": "F7",
+   "width": 96,
+   "pitch": 9,
+   "column": 6,
+   "siding": "lap",
+   "lights": 2
+  },
+  "siding": {
+   "body": "vertical panel",
+   "grooveSpacing": 8
+  },
+  "finish": {
+   "body": "f:onyx",
+   "trim": "f:onyx",
+   "accent": "f:onyx",
+   "roof": "f:roof",
+   "skirting": "f:skirt",
+   "lights": "f:coach"
+  },
+  "locked": false
+ },
+ "openings": [
+  {
+   "id": "B1",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-23",
+   "name": "Primary bath window B1",
+   "room": "Primary bath",
+   "spec": "36 x 10, fixed (high)",
+   "dims": {
+    "fromA": {
+     "plan": 41,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 835,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 10,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 86,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 18,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B2",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-23",
+   "name": "Walk-in wardrobe window B2",
+   "room": "Walk-in wardrobe",
+   "spec": "36 x 10, fixed (high)",
+   "dims": {
+    "fromA": {
+     "plan": 139,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 737,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 10,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 86,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 18,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B3",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-9",
+   "name": "Kitchen window B3",
+   "room": "Kitchen",
+   "spec": "96 x 58, horizontal slider (XOX)",
+   "dims": {
+    "fromA": {
+     "plan": 266,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 96,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 550,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 58,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 104,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 66,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B4",
+   "kind": "opening",
+   "type": "slider",
+   "wall": "back",
+   "tag": "SGD",
+   "name": "Dining slider",
+   "room": "Dining",
+   "spec": "6'-0\" sliding glass door, low-E",
+   "dims": {
+    "fromA": {
+     "plan": 407,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 72,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 433,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "door": "f:winframe",
+    "frame": "f:winframe"
+   },
+   "locked": false
+  },
+  {
+   "id": "B5",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-21",
+   "name": "Bedroom 3 window B5",
+   "room": "Bedroom 3",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 532,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 344,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B6",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-21",
+   "name": "Bedroom 3 window B6",
+   "room": "Bedroom 3",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 575,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 301,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B7",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-23",
+   "name": "Bath 2 window B7",
+   "room": "Bath 2",
+   "spec": "36 x 10, fixed (high)",
+   "dims": {
+    "fromA": {
+     "plan": 648,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 228,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 10,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 86,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 18,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B8",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-23",
+   "name": "Utility window B8",
+   "room": "Utility",
+   "spec": "36 x 10, fixed (high)",
+   "dims": {
+    "fromA": {
+     "plan": 774,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 102,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 10,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 86,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 18,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "B9",
+   "kind": "opening",
+   "type": "window",
+   "wall": "back",
+   "tag": "W-23",
+   "name": "Utility window B9",
+   "room": "Utility",
+   "spec": "36 x 10, fixed (high)",
+   "dims": {
+    "fromA": {
+     "plan": 822,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 54,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 10,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 86,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 18,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "R1",
+   "kind": "opening",
+   "type": "door",
+   "wall": "right",
+   "tag": "Back",
+   "name": "Back door",
+   "room": "Utility",
+   "spec": "GW4 half-lite. Width not on quote",
+   "dims": {
+    "fromA": {
+     "plan": 7,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 317,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "door": "f:extdoor",
+    "frame": "f:winframe"
+   },
+   "locked": false
+  },
+  {
+   "id": "R2",
+   "kind": "opening",
+   "type": "window",
+   "wall": "right",
+   "tag": "W-21",
+   "name": "Family room window R2",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 133,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 191,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "R3",
+   "kind": "opening",
+   "type": "window",
+   "wall": "right",
+   "tag": "W-21",
+   "name": "Family room window R3",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 189,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 135,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "R4",
+   "kind": "opening",
+   "type": "window",
+   "wall": "right",
+   "tag": "W-21",
+   "name": "Family room window R4",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 246,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 78,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "R5",
+   "kind": "opening",
+   "type": "window",
+   "wall": "right",
+   "tag": "W-21",
+   "name": "Family room window R5",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 300,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 24,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F1",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Primary bedroom window F1",
+   "room": "Primary bedroom",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 47,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 829,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F2",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Primary bedroom window F2",
+   "room": "Primary bedroom",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 87,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 789,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F3",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Primary bedroom window F3",
+   "room": "Primary bedroom",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 127,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 749,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F4",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Living room window F4",
+   "room": "Living room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 245,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 631,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F5",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Living room window F5",
+   "room": "Living room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 285,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 591,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F6",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Living room window F6",
+   "room": "Living room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 324,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 552,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F7",
+   "kind": "opening",
+   "type": "door",
+   "wall": "front",
+   "tag": "Front",
+   "name": "Front door",
+   "room": "Entry",
+   "spec": "GW20 fiberglass with deadbolt. Width not on quote",
+   "dims": {
+    "fromA": {
+     "plan": 401,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 475,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "door": "f:extdoor",
+    "frame": "f:winframe"
+   },
+   "locked": false
+  },
+  {
+   "id": "F8",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Den window F8",
+   "room": "Den",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 468,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 408,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F9",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Den window F9",
+   "room": "Den",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 510,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 366,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F10",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Bedroom 2 window F10",
+   "room": "Bedroom 2",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 623,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 253,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F11",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Bedroom 2 window F11",
+   "room": "Bedroom 2",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 666,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 210,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F12",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Family room window F12",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 738,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 138,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "F13",
+   "kind": "opening",
+   "type": "window",
+   "wall": "front",
+   "tag": "W-21",
+   "name": "Family room window F13",
+   "room": "Family room",
+   "spec": "36 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 863,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 13,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "L1",
+   "kind": "opening",
+   "type": "window",
+   "wall": "left",
+   "tag": "W-79",
+   "name": "Primary bath window L1",
+   "room": "Primary bath",
+   "spec": "Obscure glass. Size not on quote",
+   "dims": {
+    "fromA": {
+     "plan": 53,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 271,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 54,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 44,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "L2",
+   "kind": "opening",
+   "type": "window",
+   "wall": "left",
+   "tag": "W-28",
+   "name": "Primary bedroom window L2",
+   "room": "Primary bedroom",
+   "spec": "30 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 189,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 141,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  },
+  {
+   "id": "L3",
+   "kind": "opening",
+   "type": "slider",
+   "wall": "left",
+   "tag": "SGD",
+   "name": "Primary bedroom slider",
+   "room": "Primary bedroom",
+   "spec": "6'-0\" sliding glass door, low-E",
+   "dims": {
+    "fromA": {
+     "plan": 231,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 72,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 57,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "door": "f:winframe",
+    "frame": "f:winframe"
+   },
+   "locked": false
+  },
+  {
+   "id": "L4",
+   "kind": "opening",
+   "type": "window",
+   "wall": "left",
+   "tag": "W-28",
+   "name": "Primary bedroom window L4",
+   "room": "Primary bedroom",
+   "spec": "30 x 80, vertical slider",
+   "dims": {
+    "fromA": {
+     "plan": 318,
+     "val": null,
+     "at": null
+    },
+    "width": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "fromB": {
+     "plan": 12,
+     "val": null,
+     "at": null
+    },
+    "height": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "sill": {
+     "plan": 16,
+     "val": null,
+     "at": null
+    },
+    "inW": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "inH": {
+     "plan": 88,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "frame": "f:winframe",
+    "trim": "f:trimint",
+    "glass": "f:glass"
+   },
+   "locked": false
+  }
+ ],
+ "structures": [],
+ "rooms": [
+  {
+   "id": "pb",
+   "kind": "room",
+   "name": "Primary bath",
+   "tiny": false,
+   "anchor": {
+    "c": "A",
+    "dx": 6.5,
+    "dy": 6.5,
+    "ext": [
+     1,
+     1
+    ]
+   },
+   "lp": [
+    41.5,
+    121.5
+   ],
+   "edges": [
+    {
+     "dir": 0,
+     "type": "ext"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "open"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 79.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 91.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 109.5,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D1",
+     "kind": "feature",
+     "type": "bifold",
+     "name": "Primary bath bifold doors",
+     "edge": 4,
+     "dims": {
+      "fromStart": {
+       "plan": 18,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 50,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 41.5,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "tr",
+   "kind": "room",
+   "name": "Toilet room",
+   "tiny": true,
+   "anchor": {
+    "c": "A",
+    "dx": 120,
+    "dy": 100,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 78,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 78,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D4",
+     "kind": "feature",
+     "type": "pocket",
+     "name": "Toilet room pocket door",
+     "edge": 3,
+     "dims": {
+      "fromStart": {
+       "plan": 26,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 30,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 22,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "wic",
+   "kind": "room",
+   "name": "Walk-in wardrobe",
+   "tiny": false,
+   "anchor": {
+    "c": "A",
+    "dx": 90,
+    "dy": 6.5,
+    "ext": [
+     0,
+     1
+    ]
+   },
+   "lp": [
+    60,
+    33.5
+   ],
+   "edges": [
+    {
+     "dir": 0,
+     "type": "ext"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 120.256,
+     "type": "open"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 127,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 22.9375,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 37.6875,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 34,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 28,
+     "val": null,
+     "at": null
+    },
+    "e6": {
+     "plan": 28,
+     "val": null,
+     "at": null
+    },
+    "e7": {
+     "plan": 61.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D3",
+     "kind": "feature",
+     "type": "door",
+     "name": "Walk-in wardrobe door",
+     "edge": 6,
+     "dims": {
+      "fromStart": {
+       "plan": 0,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 30,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 0,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "hp",
+   "kind": "room",
+   "name": "Hidden pantry",
+   "tiny": true,
+   "anchor": {
+    "c": "A",
+    "dx": 154,
+    "dy": 100,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "open"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 51,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 51,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D5",
+     "kind": "feature",
+     "type": "door",
+     "name": "Hidden pantry door",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 42,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 34,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 4,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "kit",
+   "kind": "room",
+   "name": "Kitchen",
+   "tiny": false,
+   "anchor": {
+    "c": "A",
+    "dx": 205,
+    "dy": 62,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": [
+    95,
+    48
+   ],
+   "edges": [
+    {
+     "dir": -55.886,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "ext"
+    },
+    {
+     "dir": 90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "open"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 67.0625,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 125.375,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 173.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 163,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 118,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  },
+  {
+   "id": "din",
+   "kind": "room",
+   "name": "Dining room",
+   "tiny": false,
+   "anchor": {
+    "c": "A",
+    "dx": 368,
+    "dy": 6.5,
+    "ext": [
+     0,
+     1
+    ]
+   },
+   "lp": [
+    72,
+    63.5
+   ],
+   "edges": [
+    {
+     "dir": 0,
+     "type": "ext"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "open"
+    },
+    {
+     "dir": -90,
+     "type": "open"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 140,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 135.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 69,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 71,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 173.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  },
+  {
+   "id": "b3",
+   "kind": "room",
+   "name": "Bedroom 3",
+   "tiny": false,
+   "anchor": {
+    "c": "B",
+    "dx": -279,
+    "dy": 6.5,
+    "ext": [
+     0,
+     1
+    ]
+   },
+   "lp": [
+    -61,
+    63.5
+   ],
+   "edges": [
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 111.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 25,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 24,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 96,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 135.5,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 121,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D6",
+     "kind": "feature",
+     "type": "double",
+     "name": "Bedroom 3 French doors",
+     "edge": 4,
+     "dims": {
+      "fromStart": {
+       "plan": 32,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 72,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 31.5,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    },
+    {
+     "id": "D8",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bedroom 3 door",
+     "edge": 2,
+     "dims": {
+      "fromStart": {
+       "plan": 2,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 24,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 0,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "b3w",
+   "kind": "room",
+   "name": "Bed 3 wardrobe",
+   "tiny": true,
+   "anchor": {
+    "c": "B",
+    "dx": -307.75,
+    "dy": 146,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 134.193,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 44.625,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 30.125,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 61.25,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D7",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bed 3 wardrobe door",
+     "edge": 3,
+     "dims": {
+      "fromStart": {
+       "plan": 11,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 36,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 14.25,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "coat",
+   "kind": "room",
+   "name": "Coat closet",
+   "tiny": true,
+   "anchor": {
+    "c": "B",
+    "dx": -433,
+    "dy": 146,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "open"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 40,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 40,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D16",
+     "kind": "feature",
+     "type": "door",
+     "name": "Coat closet door",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 1,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 36,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 3,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "fau",
+   "kind": "room",
+   "name": "Furnace and water heater",
+   "tiny": true,
+   "anchor": {
+    "c": "B",
+    "dx": -373,
+    "dy": 146,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 56,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 56,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D17",
+     "kind": "feature",
+     "type": "double",
+     "name": "Furnace closet doors",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 3,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 50,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 3,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "b2a",
+   "kind": "room",
+   "name": "Bath 2",
+   "tiny": false,
+   "anchor": {
+    "c": "B",
+    "dx": -182,
+    "dy": 6.5,
+    "ext": [
+     0,
+     1
+    ]
+   },
+   "lp": [
+    -46,
+    63.5
+   ],
+   "edges": [
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 111.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 93,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 111.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 93,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D9",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bath 2 hall door",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 38,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 32,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 23,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    },
+    {
+     "id": "D10",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bath 2 utility door",
+     "edge": 0,
+     "dims": {
+      "fromStart": {
+       "plan": 34.5,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 38,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 39,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "ut",
+   "kind": "room",
+   "name": "Utility",
+   "tiny": false,
+   "anchor": {
+    "c": "B",
+    "dx": -6.5,
+    "dy": 6.5,
+    "ext": [
+     -1,
+     1
+    ]
+   },
+   "lp": [
+    -83.5,
+    63.5
+   ],
+   "edges": [
+    {
+     "dir": 90,
+     "type": "ext"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 111.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 111.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D11",
+     "kind": "feature",
+     "type": "door",
+     "name": "Utility door",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 139.5,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 30,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 2,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "pbr",
+   "kind": "room",
+   "name": "Primary bedroom",
+   "tiny": false,
+   "anchor": {
+    "c": "D",
+    "dx": 6.5,
+    "dy": -6.5,
+    "ext": [
+     1,
+     -1
+    ]
+   },
+   "lp": [
+    95.5,
+    -83.5
+   ],
+   "edges": [
+    {
+     "dir": -90,
+     "type": "ext"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 195.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 195.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D2",
+     "kind": "feature",
+     "type": "door",
+     "name": "Primary bedroom door",
+     "edge": 2,
+     "dims": {
+      "fromStart": {
+       "plan": 0,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 32,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 139.5,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "liv",
+   "kind": "room",
+   "name": "Living room",
+   "tiny": false,
+   "anchor": {
+    "c": "D",
+    "dx": 206,
+    "dy": -6.5,
+    "ext": [
+     0,
+     -1
+    ]
+   },
+   "lp": [
+    94,
+    -83.5
+   ],
+   "edges": [
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "open"
+    },
+    {
+     "dir": 90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "open"
+    },
+    {
+     "dir": 90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 173.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 233,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 91,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 46,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 82.5,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 187,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  },
+  {
+   "id": "ent",
+   "kind": "room",
+   "name": "Entry",
+   "tiny": false,
+   "anchor": {
+    "c": "D",
+    "dx": 393,
+    "dy": -6.5,
+    "ext": [
+     0,
+     -1
+    ]
+   },
+   "lp": [
+    24,
+    -35.5
+   ],
+   "edges": [
+    {
+     "dir": -90,
+     "type": "open"
+    },
+    {
+     "dir": 0,
+     "type": "open"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 82.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 46,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 82.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 46,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D12",
+     "kind": "feature",
+     "type": "double",
+     "name": "Den double doors",
+     "edge": 2,
+     "dims": {
+      "fromStart": {
+       "plan": 3,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 56,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 23.5,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "hall",
+   "kind": "room",
+   "name": "Hall",
+   "tiny": false,
+   "anchor": {
+    "c": "B",
+    "dx": -180,
+    "dy": 122,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": [
+    -184,
+    83
+   ],
+   "edges": [
+    {
+     "dir": 90,
+     "type": "open"
+    },
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": 137.121,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    },
+    {
+     "dir": 180,
+     "type": "open"
+    },
+    {
+     "dir": -0.437,
+     "type": "int"
+    },
+    {
+     "dir": 135,
+     "type": "int"
+    },
+    {
+     "dir": -91.432,
+     "type": "open"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": -45,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "open"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 56,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 82.8125,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 20.75,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 36.875,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 294,
+     "val": null,
+     "at": null
+    },
+    "e5": {
+     "plan": 130.1875,
+     "val": null,
+     "at": null
+    },
+    "e6": {
+     "plan": 41.3125,
+     "val": null,
+     "at": null
+    },
+    "e7": {
+     "plan": 75.25,
+     "val": null,
+     "at": null
+    },
+    "e8": {
+     "plan": 135.75,
+     "val": null,
+     "at": null
+    },
+    "e9": {
+     "plan": 49.75,
+     "val": null,
+     "at": null
+    },
+    "e10": {
+     "plan": 24.8125,
+     "val": null,
+     "at": null
+    },
+    "e11": {
+     "plan": 122,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  },
+  {
+   "id": "den",
+   "kind": "room",
+   "name": "Den",
+   "tiny": false,
+   "anchor": {
+    "c": "C",
+    "dx": -343,
+    "dy": -6.5,
+    "ext": [
+     0,
+     -1
+    ]
+   },
+   "lp": [
+    -57,
+    -53.5
+   ],
+   "edges": [
+    {
+     "dir": 180,
+     "type": "ext"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": -45,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 126,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 92.6875,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 40.75,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 97.1875,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 121.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  },
+  {
+   "id": "b2c",
+   "kind": "room",
+   "name": "Bed 2 closet",
+   "tiny": true,
+   "anchor": {
+    "c": "C",
+    "dx": -316,
+    "dy": -6.5,
+    "ext": [
+     0,
+     -1
+    ]
+   },
+   "lp": null,
+   "edges": [
+    {
+     "dir": 180,
+     "type": "ext"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 23,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 121.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 23,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 121.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D15",
+     "kind": "feature",
+     "type": "slider",
+     "name": "Bedroom 2 closet sliders",
+     "edge": 3,
+     "dims": {
+      "fromStart": {
+       "plan": 33.5,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 61,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 27,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "b2",
+   "kind": "room",
+   "name": "Bedroom 2",
+   "tiny": false,
+   "anchor": {
+    "c": "C",
+    "dx": -182,
+    "dy": -6.5,
+    "ext": [
+     0,
+     -1
+    ]
+   },
+   "lp": [
+    -65,
+    -53.5
+   ],
+   "edges": [
+    {
+     "dir": 180,
+     "type": "ext"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 130,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 121.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 130,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 121.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D13",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bedroom 2 door",
+     "edge": 2,
+     "dims": {
+      "fromStart": {
+       "plan": 2,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 32,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 96,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "b2b",
+   "kind": "room",
+   "name": "Bed 2 bath",
+   "tiny": false,
+   "anchor": {
+    "c": "C",
+    "dx": -182,
+    "dy": -133,
+    "ext": [
+     0,
+     0
+    ]
+   },
+   "lp": [
+    -40,
+    -19
+   ],
+   "edges": [
+    {
+     "dir": 180,
+     "type": "int"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": -42.879,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "int"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 92,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 33.125,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 17.4375,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 79.1875,
+     "val": null,
+     "at": null
+    },
+    "e4": {
+     "plan": 45,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:lino",
+    "trim": "f:trimint"
+   },
+   "features": [
+    {
+     "id": "D14",
+     "kind": "feature",
+     "type": "door",
+     "name": "Bed 2 bath door",
+     "edge": 1,
+     "dims": {
+      "fromStart": {
+       "plan": 0,
+       "val": null,
+       "at": null
+      },
+      "width": {
+       "plan": 30,
+       "val": null,
+       "at": null
+      },
+      "fromEnd": {
+       "plan": 3.125,
+       "val": null,
+       "at": null
+      },
+      "height": {
+       "plan": 80,
+       "val": null,
+       "at": null
+      }
+     },
+     "finish": {
+      "door": "f:door",
+      "trim": "f:trimint"
+     },
+     "locked": false
+    }
+   ],
+   "locked": false
+  },
+  {
+   "id": "fam",
+   "kind": "room",
+   "name": "Family room",
+   "tiny": false,
+   "anchor": {
+    "c": "C",
+    "dx": -6.5,
+    "dy": -6.5,
+    "ext": [
+     -1,
+     -1
+    ]
+   },
+   "lp": [
+    -83.5,
+    -103.5
+   ],
+   "edges": [
+    {
+     "dir": 180,
+     "type": "ext"
+    },
+    {
+     "dir": -90,
+     "type": "int"
+    },
+    {
+     "dir": 0,
+     "type": "int"
+    },
+    {
+     "dir": 90,
+     "type": "ext"
+    }
+   ],
+   "dims": {
+    "e0": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "e1": {
+     "plan": 231.5,
+     "val": null,
+     "at": null
+    },
+    "e2": {
+     "plan": 171.5,
+     "val": null,
+     "at": null
+    },
+    "e3": {
+     "plan": 231.5,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    }
+   },
+   "finish": {
+    "walls": "f:wall",
+    "ceiling": "f:ceiling",
+    "floor": "f:carpet",
+    "trim": "f:trimint"
+   },
+   "features": [],
+   "locked": false
+  }
+ ],
+ "objects": [
+  {
+   "id": "fx1",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": {
+    "color": "f:counter",
+    "t": 1.5
+   },
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Kitchen island",
+   "cat": "cabinet",
+   "room": "kit",
+   "x": 314,
+   "y": 104,
+   "w": 80,
+   "d": 42,
+   "h": 34.5,
+   "color": "f:cab",
+   "dims": {
+    "w": {
+     "plan": 80,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 42,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 34.5,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 69,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 76.5,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx2",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": {
+    "color": "f:counter",
+    "t": 1.5
+   },
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Sink base cabinets",
+   "cat": "cabinet",
+   "room": "kit",
+   "x": 309,
+   "y": 18.5,
+   "w": 118,
+   "d": 24,
+   "h": 34.5,
+   "color": "f:cab",
+   "dims": {
+    "w": {
+     "plan": 118,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 24,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 34.5,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 45,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx3",
+   "kind": "object",
+   "z": 0,
+   "rot": 128.3,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Range",
+   "cat": "appliance",
+   "room": "kit",
+   "x": 238.2,
+   "y": 43.4,
+   "w": 30,
+   "d": 26,
+   "h": 36,
+   "color": "f:ss",
+   "dims": {
+    "w": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 26,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 13.6875,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 17.125,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx4",
+   "kind": "object",
+   "z": 0,
+   "rot": 90,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Refrigerator",
+   "cat": "appliance",
+   "room": "kit",
+   "x": 220,
+   "y": 118,
+   "w": 36,
+   "d": 30,
+   "h": 70,
+   "color": "f:ss",
+   "dims": {
+    "w": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 70,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 93.5,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx5",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Electric fireplace",
+   "cat": "fixture",
+   "room": "fam",
+   "x": 816,
+   "y": 336,
+   "w": 70,
+   "d": 14,
+   "h": 30,
+   "color": "f:black",
+   "dims": {
+    "w": {
+     "plan": 70,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 14,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 47,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 207,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx6",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Washer",
+   "cat": "appliance",
+   "room": "ut",
+   "x": 855.5,
+   "y": 103,
+   "w": 27,
+   "d": 30,
+   "h": 38,
+   "color": "f:laundry",
+   "dims": {
+    "w": {
+     "plan": 27,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 108,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 81.5,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx7",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Dryer",
+   "cat": "appliance",
+   "room": "ut",
+   "x": 886.5,
+   "y": 103,
+   "w": 27,
+   "d": 30,
+   "h": 38,
+   "color": "f:laundry",
+   "dims": {
+    "w": {
+     "plan": 27,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 30,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 38,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 139,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 81.5,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx8",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Primary tub and shower",
+   "cat": "fixture",
+   "room": "pb",
+   "x": 60,
+   "y": 22.5,
+   "w": 60,
+   "d": 32,
+   "h": 74,
+   "color": "f:fixture",
+   "dims": {
+    "w": {
+     "plan": 60,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 74,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 23.5,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx9",
+   "kind": "object",
+   "z": 0,
+   "rot": 90,
+   "opacity": 1,
+   "wire": false,
+   "top": {
+    "color": "f:counter",
+    "t": 1.5
+   },
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Primary vanity (2 sinks)",
+   "cat": "cabinet",
+   "room": "pb",
+   "x": 17.5,
+   "y": 113,
+   "w": 90,
+   "d": 22,
+   "h": 34.5,
+   "color": "f:cab",
+   "dims": {
+    "w": {
+     "plan": 90,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 22,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 34.5,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 61.5,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx10",
+   "kind": "object",
+   "z": 0,
+   "rot": 0,
+   "opacity": 1,
+   "wire": false,
+   "top": null,
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Bath 2 tub and shower",
+   "cat": "fixture",
+   "room": "b2a",
+   "x": 670,
+   "y": 22.5,
+   "w": 60,
+   "d": 32,
+   "h": 74,
+   "color": "f:fixture",
+   "dims": {
+    "w": {
+     "plan": 60,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 32,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 74,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 3,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    }
+   }
+  },
+  {
+   "id": "fx11",
+   "kind": "object",
+   "z": 0,
+   "rot": 90,
+   "opacity": 1,
+   "wire": false,
+   "top": {
+    "color": "f:counter",
+    "t": 1.5
+   },
+   "label": true,
+   "track": true,
+   "locked": false,
+   "note": "Position from the plan. Measure to lock in.",
+   "name": "Bath 2 vanity",
+   "cat": "cabinet",
+   "room": "b2a",
+   "x": 649,
+   "y": 80,
+   "w": 36,
+   "d": 21,
+   "h": 34.5,
+   "color": "f:cab",
+   "dims": {
+    "w": {
+     "plan": 36,
+     "val": null,
+     "at": null
+    },
+    "d": {
+     "plan": 21,
+     "val": null,
+     "at": null
+    },
+    "h": {
+     "plan": 34.5,
+     "val": null,
+     "at": null
+    },
+    "z": {
+     "plan": 0,
+     "val": null,
+     "at": null
+    },
+    "offL": {
+     "plan": 1.5,
+     "val": null,
+     "at": null
+    },
+    "offB": {
+     "plan": 55.5,
+     "val": null,
+     "at": null
+    }
+   }
+  }
+ ],
+ "finishes": [
+  {
+   "id": "onyx",
+   "name": "Onyx",
+   "brand": "Factory exterior",
+   "code": "1011-7",
+   "sheen": "",
+   "hex": "#2B2E33",
+   "type": "paint",
+   "note": "Body, trim and accent per quote. Near-black charcoal in the Dec 2026 site photos. Match to a paint chip.",
+   "confirmed": false
+  },
+  {
+   "id": "roof",
+   "name": "Charcoal shingle",
+   "brand": "GAF Timberline HDZ",
+   "code": "",
+   "sheen": "",
+   "hex": "#4B4D50",
+   "type": "roofing",
+   "note": "Architectural shingle",
+   "confirmed": false
+  },
+  {
+   "id": "skirt",
+   "name": "Skirting (choose)",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#5C5F62",
+   "type": "material",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "extdoor",
+   "name": "White exterior doors",
+   "brand": "Factory",
+   "code": "",
+   "sheen": "",
+   "hex": "#F2F2EE",
+   "type": "paint",
+   "note": "Front GW20 fiberglass and back GW4 half-lite. Both white in the site photos.",
+   "confirmed": false
+  },
+  {
+   "id": "coach",
+   "name": "Black coach light",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#1C1C1C",
+   "type": "fixture",
+   "note": "Two at the front door",
+   "confirmed": false
+  },
+  {
+   "id": "winframe",
+   "name": "White vinyl",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#F3F3F0",
+   "type": "material",
+   "note": "Window and slider frames",
+   "confirmed": false
+  },
+  {
+   "id": "glass",
+   "name": "Window glass",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#9FC6DF",
+   "type": "glass",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "concrete",
+   "name": "Concrete",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#BAB7AF",
+   "type": "material",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "wall",
+   "name": "Interior wall paint (choose)",
+   "brand": "",
+   "code": "",
+   "sheen": "Eggshell",
+   "hex": "#E8E5DE",
+   "type": "paint",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "ceiling",
+   "name": "Ceiling white",
+   "brand": "",
+   "code": "",
+   "sheen": "Flat",
+   "hex": "#F6F5F1",
+   "type": "paint",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "trimint",
+   "name": "Interior trim",
+   "brand": "",
+   "code": "",
+   "sheen": "Semi-gloss",
+   "hex": "#F2F1EC",
+   "type": "paint",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "door",
+   "name": "Interior doors",
+   "brand": "",
+   "code": "",
+   "sheen": "Semi-gloss",
+   "hex": "#F1EFE9",
+   "type": "paint",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "lino",
+   "name": "Dusky Acorn",
+   "brand": "Lino",
+   "code": "LX350",
+   "sheen": "",
+   "hex": "#8B6E54",
+   "type": "flooring",
+   "note": "Dining, entry, kitchen, baths, utility",
+   "confirmed": false
+  },
+  {
+   "id": "carpet",
+   "name": "Carpet (choose)",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#A49D93",
+   "type": "flooring",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "cab",
+   "name": "Cabinets (choose)",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#E7E2D7",
+   "type": "cabinet",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "counter",
+   "name": "Black Alicante",
+   "brand": "Laminate",
+   "code": "4926K-07",
+   "sheen": "",
+   "hex": "#242426",
+   "type": "counter",
+   "note": "Kitchen and bath counters",
+   "confirmed": false
+  },
+  {
+   "id": "subway",
+   "name": "Arctic White subway",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#F1F2EE",
+   "type": "tile",
+   "note": "Full-height kitchen backsplash",
+   "confirmed": false
+  },
+  {
+   "id": "ss",
+   "name": "Stainless steel",
+   "brand": "Samsung",
+   "code": "",
+   "sheen": "",
+   "hex": "#B9BCBF",
+   "type": "appliance",
+   "note": "Gourmet electric package",
+   "confirmed": false
+  },
+  {
+   "id": "laundry",
+   "name": "Laundry (choose)",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#EFEFEC",
+   "type": "appliance",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "fixture",
+   "name": "Fiberglass white",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#F4F4F1",
+   "type": "fixture",
+   "note": "",
+   "confirmed": false
+  },
+  {
+   "id": "black",
+   "name": "Matte black",
+   "brand": "",
+   "code": "",
+   "sheen": "",
+   "hex": "#232323",
+   "type": "material",
+   "note": "",
+   "confirmed": false
+  }
+ ],
+ "appliedUpdates": []
+}
