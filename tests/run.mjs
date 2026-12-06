@@ -276,4 +276,57 @@ t('update adds a span ruler from points', () => {
   assert.equal(p.rulers.find((r) => r.id === 'old1').pts.length, 2);
 });
 
+t('covering sizes: inside opening and outside of casing', () => {
+  const p = m.migrate(seed());
+  const w = m.coverSizes(p, m.getItem(p, 'op:F1'));
+  assert.deepEqual(w.inside, [36, 80]); assert.deepEqual(w.outside, [40, 85.5]);
+  const d = m.coverSizes(p, m.getItem(p, 'op:F7'));
+  assert.deepEqual(d.outside, [40, 83.5]);
+});
+t('covering sizes follow a measured window and the trim spec', () => {
+  const p = m.migrate(seed());
+  m.setMeasure(p, 'op:F1', 'width', 36.25);
+  assert.equal(m.getItem(p, 'op:F1').dims.inW.plan, 40.25);
+  m.setMeasure(p, 'house', 'caseW', 2.25);
+  assert.equal(m.getItem(p, 'op:F1').dims.inW.plan, 40.75);
+});
+t('furniture stops at the baseboard, built-ins at the wall', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const g = sc.rooms.find((r) => r.item.id === 'liv').g;
+  const sofa = m.newObject(p, { id: 'sofa', x: 300, y: g.bbox[3] - 20, w: 80, d: 36, rot: 0 });
+  const res = m.snapObject(p, sc, sofa, 300, g.bbox[3] - 18 - 1);
+  assert.equal(res.y + 18, g.bbox[3] - 0.5);
+  const res2 = m.snapObject(p, sc, Object.assign({}, sofa, { track: true }), 300, g.bbox[3] - 18 - 1);
+  assert.equal(res2.y + 18, g.bbox[3]);
+});
+t('update keeps owner names, positions and measured shapes', () => {
+  const p = seed();
+  p.objects.find((o) => o.id === 'fx6').name = 'My washer';
+  p.objects.find((o) => o.id === 'fx6').x += 4;
+  m.setMeasure(p, 'rm:den', 'e0', 128.5);
+  const den0 = JSON.stringify(p.rooms.find((r) => r.id === 'den').edges);
+  const upd = { schema: 'measureme-update/1', id: 'u-w', title: 't', ops: [
+    { op: 'update', ref: 'ob:fx6', set: { name: 'Washer 2', x: 1, y: 1 }, when: { name: 'Washer', x: 860.5, y: 103 } },
+    { op: 'update', ref: 'rm:den', set: { edges: [] } },
+    { op: 'add', collection: 'rooms', replace: true, item: { id: 'den', name: 'Den', anchor: { c: 'D', dx: 0, dy: 0 }, edges: [], dims: {} } },
+  ] };
+  const r = applyUpdate(p, upd);
+  const w = p.objects.find((o) => o.id === 'fx6');
+  assert.equal(w.name, 'My washer'); assert.equal(w.x, 864.5);
+  assert.equal(JSON.stringify(p.rooms.find((rr) => rr.id === 'den').edges), den0);
+  assert.equal(r.skipped.length, 3);
+});
+t('a reshaped room does not drag items the update placed', () => {
+  const p = seed();
+  const kit = p.rooms.find((r) => r.id === 'kit');
+  const upd = { schema: 'measureme-update/1', id: 'u-k', title: 't', ops: [
+    { op: 'update', ref: 'rm:kit', set: { anchor: Object.assign({}, kit.anchor, { dx: kit.anchor.dx - 10 }) } },
+    { op: 'update', ref: 'ob:fx1', set: { x: 300, y: 100 } },
+  ] };
+  applyUpdate(p, upd);
+  const isl = p.objects.find((o) => o.id === 'fx1');
+  assert.equal(isl.x, 300); assert.equal(isl.y, 100);
+});
+
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

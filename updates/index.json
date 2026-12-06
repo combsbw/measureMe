@@ -1,3 +1,11 @@
 {
-  "updates": []
+  "updates": [
+    {
+      "id": "2026-12-06-production-drawings",
+      "file": "2026-12-06-production-drawings.json",
+      "title": "Production drawings and trim",
+      "date": "2026-12-06",
+      "summary": "Window and door positions, walls, built-ins, mirrors and trim from the Clayton production drawings"
+    }
+  ]
 }

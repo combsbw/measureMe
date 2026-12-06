@@ -69,7 +69,8 @@ export function drawElev(app, s, pal) {
       const door = en && sc.openings.find((o) => o.item.id === en.door && o.wall === w);
       if (door) {
         const accent = m.resolveColor(p, p.house.finish.accent, body);
-        const cx = X((door.s + door.e) / 2), half = en.width / 2, col = en.column || 6;
+        // the gable is centered on its own line (the dormer centerline) when the plan gives one
+        const cx = X(en.center != null ? en.center : (door.s + door.e) / 2), half = en.width / 2, col = en.column || 6;
         const ge = 12, grise = (half + ge) * ((en.pitch || 9) / 12);
         h += `<g pointer-events="none">`;
         h += rect(cx - half, 0, cx + half, wh, `fill="${accent}"`);
@@ -157,8 +158,17 @@ export function drawElev(app, s, pal) {
   h += rect(-30, H, len + 30, H + 6, `fill="${ceilC}" stroke="${pal.line}" stroke-width="${k}"`);
   if (e.type === 'open') h += rect(0, 0, len, H, `fill="none" stroke="${pal.faint}" stroke-dasharray="${6 * k} ${5 * k}" stroke-width="${1.4 * k}" data-ref="${rref}"`);
   else h += rect(0, 0, len, H, `fill="${wallC}" stroke="${pal.wall}" stroke-width="${1.4 * k}" data-ref="${rref}"`);
-  h += rect(0, 0, len, 4, `fill="${trimC}" pointer-events="none"`);
   const holes = m.holesOnEdge(sc, e, M.ext);
+  const TR = m.trimSpec(p);
+  // baseboard, broken at openings that reach the floor (it butts into their casing)
+  if (e.type !== 'open') {
+    const cuts = holes.filter((ho) => ho.z0 < 1).map((ho) => [Math.min(T(ho.t0), T(ho.t1)) - TR.cw, Math.max(T(ho.t0), T(ho.t1)) + TR.cw]).sort((a, b) => a[0] - b[0]);
+    let x = 0;
+    for (const [c0, c1] of cuts.concat([[len, len]])) {
+      if (c0 > x) h += rect(Math.max(0, x), 0, Math.min(len, c0), TR.bh, `fill="${trimC}" stroke="${pal.line}" stroke-width="${0.6 * k}" pointer-events="none"`);
+      x = Math.max(x, c1);
+    }
+  }
   for (const ho of holes) {
     const x0 = T(ho.t0), x1 = T(ho.t1);
     const isSel = sel === ho.ref;
@@ -166,10 +176,13 @@ export function drawElev(app, s, pal) {
     const isWin = ho.kind === 'window';
     const fill = isWin ? m.resolveColor(p, it.finish && it.finish.glass, '#9fc6df') : m.resolveColor(p, it.finish && it.finish.door, '#f1efe9');
     const st = m.status(p, ho.ref).state;
+    const xl = Math.min(x0, x1), xr = Math.max(x0, x1);
     h += `<g data-ref="${ho.ref}">`;
-    h += rect(x0 - 3.5, ho.z0 - (isWin ? 3.5 : 0), x1 + 3.5, ho.z1 + 3.5, `fill="${trimC}" stroke="${pal.line}" stroke-width="${0.8 * k}"`);
+    // flat casing: sides (and under a window), taller head
+    h += rect(xl - TR.cw, ho.z0 < 1 ? 0 : ho.z0 - TR.cw, xr + TR.cw, ho.z1 + TR.ch, `fill="${trimC}" stroke="${pal.line}" stroke-width="${0.8 * k}"`);
+    h += `<line x1="${xl - TR.cw}" y1="${-ho.z1}" x2="${xr + TR.cw}" y2="${-ho.z1}" stroke="${pal.line}" stroke-width="${0.5 * k}" pointer-events="none"/>`;
     h += rect(Math.min(x0, x1), ho.z0, Math.max(x0, x1), ho.z1, `fill="${fill}" stroke="${isSel ? pal.sel : isWin ? pal.win : pal.idoor}" stroke-width="${(isSel ? 3 : 1.6) * k}" ${st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : ''}`);
-    h += `<text x="${(x0 + x1) / 2}" y="${-ho.z1 - 12 * k}" font-size="${10.5 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" pointer-events="none">${esc(it.name || it.id)}</text></g>`;
+    h += `<text x="${(x0 + x1) / 2}" y="${-ho.z1 - 12 * k}" font-size="${10.5 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" pointer-events="none">${esc(it.kind === "opening" ? it.id : it.name || it.id)}</text></g>`;
   }
   // objects near this wall
   const near = [];
@@ -196,7 +209,8 @@ export function drawElev(app, s, pal) {
       h += rect(x0, z0, x1, z0 + o.h - topH, `fill="${col}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : pal.ink}" stroke-opacity="${isSel ? 1 : 0.5}" stroke-width="${(isSel ? 2.6 : 1) * k}"`);
       if (o.top) h += rect(x0 - 0.75, z0 + o.h - topH, x1 + 0.75, z0 + o.h, `fill="${m.resolveColor(p, o.top.color, col)}"`);
     }
-    h += `<text x="${(x0 + x1) / 2}" y="${-(z0 + o.h / 2)}" font-size="${10.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}" pointer-events="none">${esc(o.name)}</text></g>`;
+    if (o.label !== false || isSel) h += `<text x="${(x0 + x1) / 2}" y="${-(z0 + o.h / 2)}" font-size="${10.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}" pointer-events="none">${esc(o.name)}</text>`;
+    h += '</g>';
   }
   // dims: wall length and ceiling height
   h += dimChain(null, [0, 8], [1, 0], [0, 1], 22, [{ t0: 0, t1: len, label: fmtDim(len), ref: rref, key: 'e' + idx, state: ds(rref, 'e' + idx) }], s, pal);
@@ -225,13 +239,15 @@ export function drawElev(app, s, pal) {
     if (it.kind === 'opening' && it.type === 'window') {
       segs.push({ t0: 0, t1: selHole.z0, label: fmtDim(selHole.z0), ref, key: 'sill', state: ds(ref, 'sill') });
       segs.push({ t0: selHole.z0, t1: selHole.z1, label: fmtDim(selHole.z1 - selHole.z0), ref, key: 'height', state: ds(ref, 'height') });
-      if (it.dims.inW && sel === ref) {
-        const cx = (x0 + x1) / 2, iw = m.val(it.dims.inW), ih = m.val(it.dims.inH);
-        const zt = (selHole.z0 + selHole.z1) / 2 + ih / 2;
-        o += dimChain(null, [cx - iw / 2, -zt], [1, 0], [0, -1], 18, [{ t0: 0, t1: iw, label: 'Trim ' + fmtDim(iw), ref, key: 'inW', state: ds(ref, 'inW') }], s, pal);
-        o += dimChain(null, [x0 - 4, -(zt - ih)], [0, -1], [-1, 0], 18, [{ t0: 0, t1: ih, label: 'Trim ' + fmtDim(ih), ref, key: 'inH', state: ds(ref, 'inH') }], s, pal);
-      }
     } else segs.push({ t0: selHole.z0, t1: selHole.z1, label: fmtDim(selHole.z1 - selHole.z0), ref, key: 'height', state: ds(ref, 'height') });
+    // covering sizes: outside of the casing (outside mount)
+    if (it.kind === 'opening' && it.dims.inW && sel === ref) {
+      const TRm = m.trimSpec(p), cs = m.coverSizes(p, it);
+      const [iw, ih] = cs.outside, cx = (x0 + x1) / 2;
+      const zb = selHole.z0 < 1 ? 0 : selHole.z0 - TRm.cw;
+      o += dimChain(null, [cx - iw / 2, -(zb + ih)], [1, 0], [0, -1], 18, [{ t0: 0, t1: iw, label: 'Casing ' + fmtDim(iw), ref, key: 'inW', state: ds(ref, 'inW') }], s, pal);
+      o += dimChain(null, [cx - iw / 2, -zb], [0, -1], [-1, 0], 18, [{ t0: 0, t1: ih, label: 'Casing ' + fmtDim(ih), ref, key: 'inH', state: ds(ref, 'inH') }], s, pal);
+    }
     o += dimChain(null, [x1, 0], [0, -1], [1, 0], 26, segs, s, pal);
     return o;
   };
@@ -250,7 +266,7 @@ export function drawElev(app, s, pal) {
     return out;
   };
   for (const n of near) if (n.so.ref === sel || needsRef(app, n.so.ref)) h += objDims(n);
-  h += `<text x="${len / 2}" y="${-H - 22 * k}" font-size="${12 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" letter-spacing="${0.8 * k}" pointer-events="none">${esc(room.name.toUpperCase())} · WALL ${idx + 1} · ${esc(m.sideName(e.n).toUpperCase())}</text>`;
+  h += `<text x="${len / 2}" y="${-H - 44 * k}" font-size="${12 * k}" text-anchor="middle" fill="${pal.muted}" font-family="Barlow Condensed, system-ui" font-weight="600" letter-spacing="${0.8 * k}" pointer-events="none">${esc(room.name.toUpperCase())} · WALL ${idx + 1} · ${esc(m.sideName(e.n).toUpperCase())}</text>`;
   h += elevRulers(app, k, pal);
   bb = [-70, -(H + 40), len + 70, 110];
   return { h, bb };

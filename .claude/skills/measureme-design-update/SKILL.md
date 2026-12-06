@@ -19,6 +19,8 @@ From the image or description, list each change and sort it:
 
 - **New things**: furniture, cabinets, appliances, window coverings, rugs → `add` to `objects`. Patios, porches, steps, landings, pads, awnings → `add` to `structures`. A new interior door → `addFeature`.
 - **Changed plan values**: a corrected window position or room size from a drawing → `setPlan` on the right ref and key.
+- **A new or better set of drawings for the whole house** → change `tools/build-seed.mjs` and let `tools/seed-diff.mjs` write the update (see "Refining the starting plan" in `docs/SCHEMA.md`). It keeps the owner's names, colors and item positions with `when`, and you add the update id to the seed's `appliedUpdates`.
+- **Moving or renaming something the owner may have changed** → `update` with `when` holding the value you expect, so their change wins.
 - **Dimension callouts** the owner wants kept on the drawing ("keep 36 in between the sofa and the coffee table") → `add` to `rulers` with a `pts` list of two points. Runs with several legs (a walking path, a trim run, a rod around a corner) are spans: three or more `pts`. Tie every point to something real (house corner `hc`, opening edge `op`, door jamb `ft`, room wall `rm`, item `ob`) so the app can tell the owner what to measure for a verified number. Loose `{x, y}` points make it a sketch.
 - **Colors and finishes**: paint chips, brand and code, cabinet or floor colors → `setFinish` (library entry), then `assign` to surfaces.
 - **Field measurements**: numbers the owner says were taped on site → `measure`. Use `measure` only when the owner says the numbers were measured. Drawings and estimates are `setPlan`.
@@ -32,6 +34,9 @@ Ignore construction-site clutter in photos (dirt piles, blocks, equipment, worke
 - Object `x, y` is the item's **center**. `w` runs along its own x axis, `d` along its own y axis, and `rot` turns it clockwise on the plan. An item against the front wall of a room facing into the room usually has `rot: 180`.
 - To place an item "N inches from a wall", use the room's interior faces. Compute them by walking the room's edges from its anchor (see `docs/SCHEMA.md`), or run the helper below.
 - Colors are `"#RRGGBB"` or `"f:<finishId>"`. Prefer library finishes for real paint and materials so one change updates every place.
+- Interior trim is a house setting (`caseW`, `caseHead`, `caseT`, `baseH`, `baseT`). Window and door covering sizes (`opW`, `opH`, `inW`, `inH`) follow it on their own, so do not set them in an update.
+- Wall-hung items (uppers, mirrors, mantel) get `z` for their bottom height. Minor items get `label: false` so drawings stay readable.
+- On the production plan 1-A4, back and front positions run from the far corner's outside face; end-wall positions run from the inside face of the back or front wall (6 1/2" in).
 - Give every new item a stable, readable id (`sofa-liv`, `rug-liv`, `pad-back`).
 
 Helper to print room faces (run from the repo root):
@@ -57,7 +62,7 @@ Add a matching entry to `updates/index.json` (`id`, `file`, `title`, `date`, `su
 ## 5. Check it
 
 ```bash
-node tools/validate-update.mjs updates/<file>.json
+node tools/validate-update.mjs updates/<file>.json        # add --base <old-seed.json> for a seed-diff update
 node tests/run.mjs
 ```
 The validator must report no errors. Read its "Skipped" lines: a skip usually means a wrong ref or an id that already exists. Fix and run it again.

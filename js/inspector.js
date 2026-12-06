@@ -255,12 +255,24 @@ export function renderInspector(app, ref) {
     h += rulerSection(app, ref, it);
   } else {
     if (it.kind === 'object') h += objectSection(app, ref, it);
+    if (it.kind === 'opening') h += coverSection(app, it);
     h += measureSection(app, ref, it);
   }
   h += finishSection(app, ref, it);
   if (it.kind === 'opening') h += `<p class="note">${esc(it.spec || '')}${it.room ? ` · ${esc(it.room)}` : ''} · tag ${esc(it.tag)} · ${it.id}</p>`;
   if (it.kind === 'object' && it.track) h += '';
   return h;
+}
+
+// Window-covering sizes at a glance: inside mount (the drywall opening) and outside mount (outside of casing).
+function coverSection(app, it) {
+  const c = m.coverSizes(app.p, it), T = m.trimSpec(app.p);
+  const meas = (k) => m.isMeasured(it.dims[k]);
+  const sz = ([w, hh], kw, kh) => `${meas(kw) && meas(kh) ? '' : '≈ '}${fmtFtIn(w)} × ${fmtFtIn(hh)}`;
+  return `<div class="sec"><h3>For coverings</h3><div class="fgrid">
+    <div class="valbtn" style="cursor:default"><small>Inside mount</small>${sz(c.inside, 'opW', 'opH')}</div>
+    <div class="valbtn" style="cursor:default"><small>Outside mount, over casing</small>${sz(c.outside, 'inW', 'inH')}</div></div>
+    <p class="note">Casing ${fmtIn(T.cw)} sides${it.type === 'window' ? ' and bottom' : ''}, ${fmtIn(T.ch)} head, ${fmtIn(T.ct)} thick. Change the trim on the House.</p></div>`;
 }
 
 export function bindInspector(app, el) {

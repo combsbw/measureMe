@@ -40,7 +40,12 @@ function normDims(d) {
   }
   return out;
 }
-function hasMeasure(it) { return Object.values(it.dims || {}).some(isMeasured); }
+function hasMeasure(it) {
+  if (Object.values(it.dims || {}).some(isMeasured)) return true;
+  return (it.features || []).some((f) => Object.values(f.dims || {}).some(isMeasured));
+}
+// Fields that move an item. An update leaves them alone on anything that has field measurements.
+const GEOMETRY = { room: ['anchor', 'edges'], opening: ['wall'], structure: ['wall'], feature: ['edge'] };
 
 export function applyUpdate(p, u) {
   const errs = validateUpdate(u);
@@ -49,6 +54,7 @@ export function applyUpdate(p, u) {
   const ok = (m) => applied.push(m), skip = (m) => skipped.push(m);
   p.appliedUpdates = p.appliedUpdates || [];
   p.rulers = p.rulers || [];
+  const placed = new Set(), reshaped = new Set();
   followRooms(p, () => {
     for (const o of u.ops) {
       try {
@@ -58,6 +64,7 @@ export function applyUpdate(p, u) {
           if (i >= 0 && !o.replace) { skip(`${o.item.id} already exists`); continue; }
           let item = JSON.parse(JSON.stringify(o.item));
           if (o.collection === 'objects') {
+            placed.add(item.id);
             item = newObject(p, item);
             if (item.track) { const dd = item.dims; item.dims = null; makeTracked(p, item); if (dd) Object.assign(item.dims, normDims(dd)); }
           } else if (o.collection === 'rulers') {
@@ -72,7 +79,20 @@ export function applyUpdate(p, u) {
             item.locked = false;
             if (o.collection === 'rooms') { item.features = (item.features || []).map((f) => ({ kind: 'feature', locked: false, ...f, dims: normDims(f.dims) })); item.finish = item.finish || { walls: 'f:wall', ceiling: 'f:ceiling', floor: 'f:carpet', trim: 'f:trimint' }; }
           }
-          if (i >= 0) { if (list[i].locked) { skip(`${o.item.id} is locked`); continue; } list[i] = item; ok(`Replaced ${item.name || item.id}`); }
+          if (i >= 0) {
+            const old = list[i];
+            if (old.locked) { skip(`${o.item.id} is locked`); continue; }
+            if (hasMeasure(old) && !o.force) { skip(`${old.name || old.id} has measurements, so it was not replaced`); continue; }
+            // keep the owner's colors unless the update sets them
+            if (!o.item.finish && old.finish) item.finish = old.finish;
+            if (o.collection === 'rooms') {
+              if (old.edges && item.edges && old.edges.length === item.edges.length) item.edges.forEach((e, k) => { if (e.finish == null && old.edges[k].finish != null) e.finish = old.edges[k].finish; });
+              for (const f of item.features || []) { const of = (old.features || []).find((x) => x.id === f.id); if (of && !(o.item.features || []).find((x) => x.id === f.id && x.finish) && of.finish) f.finish = of.finish; }
+            }
+            if (o.collection === 'objects' && !('color' in o.item) && old.color) item.color = old.color;
+            if (o.collection === 'rooms') reshaped.add(item.id);
+            list[i] = item; ok(`Replaced ${item.name || item.id}`);
+          }
           else { list.push(item); ok(`Added ${item.name || item.id}`); }
         } else if (o.op === 'addFeature') {
           const room = p.rooms.find((r) => r.id === o.room);
@@ -84,7 +104,22 @@ export function applyUpdate(p, u) {
           const it = getItem(p, o.ref);
           if (!it) { skip(`No item ${o.ref}`); continue; }
           if (it.locked) { skip(`${it.name} is locked`); continue; }
-          for (const [k, v] of Object.entries(o.set || {})) if (!PROTECTED.has(k)) it[k] = v;
+          const geo = GEOMETRY[it.kind] || [];
+          const held = hasMeasure(it) && !o.force ? Object.keys(o.set || {}).filter((k) => geo.includes(k)) : [];
+          if (held.length) skip(`${it.name || it.id}: kept its shape (${held.join(', ')}) because it has measurements`);
+          // "when": change a field only if it still has the value the update expects (the owner has not changed it)
+          const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+          const kept = Object.keys(o.when || {}).filter((k) => k in (o.set || {}) && !same(it[k], o.when[k]));
+          if (kept.includes('x') !== kept.includes('y') && 'x' in (o.set || {}) && 'y' in (o.set || {})) kept.push(kept.includes('x') ? 'y' : 'x');
+          if (kept.length) { skip(`${it.name || it.id}: kept your ${kept.includes('x') ? 'position' : ''}${kept.filter((k) => k !== 'x' && k !== 'y').map((k, n) => (n || kept.includes('x') ? ', ' : '') + k).join('')}`); held.push(...kept); }
+          for (const [k, v] of Object.entries(o.set || {})) {
+            if (PROTECTED.has(k) || held.includes(k)) continue;
+            // room walls: keep each wall's own paint color
+            if (k === 'edges' && it.kind === 'room' && Array.isArray(v)) it.edges = v.map((e, n) => Object.assign({}, it.edges[n] && it.edges[n].finish != null ? { finish: it.edges[n].finish } : {}, e));
+            else it[k] = v;
+            if (it.kind === 'object' && (k === 'x' || k === 'y')) placed.add(it.id);
+            if (it.kind === 'room' && (k === 'anchor' || k === 'edges')) reshaped.add(it.id);
+          }
           if (it.kind === 'object') syncObjDims(p, it);
           ok(`Updated ${it.name || it.id}`);
         } else if (o.op === 'setPlan') {
@@ -127,7 +162,7 @@ export function applyUpdate(p, u) {
         }
       } catch (e) { skip(`${o.op}: ${e.message}`); }
     }
-  });
+  }, { skip: placed, skipRooms: reshaped });
   if (!p.appliedUpdates.includes(u.id)) p.appliedUpdates.push(u.id);
   touch(p);
   return { applied, skipped };

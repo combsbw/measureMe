@@ -42,6 +42,42 @@ function quadsGeometry(a, u, n, len, z0, z1, holes) {
   return g;
 }
 
+// Thin boxes standing off a wall face (baseboards, casings), merged into one geometry.
+function trimGeometry(pieces) {
+  const pos = [], nor = [];
+  const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  for (const P of pieces) {
+    const L = P.t1 - P.t0, H = P.z1 - P.z0;
+    if (L <= 0.05 || H <= 0.05) continue;
+    const g = new THREE.BoxGeometry(L, H, P.th).toNonIndexed();
+    const tc = (P.t0 + P.t1) / 2;
+    v.set(P.a[0] + P.u[0] * tc + P.n[0] * P.th / 2, (P.z0 + P.z1) / 2, P.a[1] + P.u[1] * tc + P.n[1] * P.th / 2);
+    q.setFromAxisAngle(Y, Math.atan2(-P.u[1], P.u[0]));
+    g.applyMatrix4(mtx.compose(v, q, one));
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return out;
+}
+function trimPieces(e, holes, T) {
+  const P = [], clip = (t) => Math.max(0, Math.min(e.len, t));
+  const add = (t0, t1, z0, z1, th) => { t0 = clip(t0); t1 = clip(t1); if (t1 > t0) P.push({ a: e.a, u: e.u, n: e.n, t0, t1, z0, z1, th }); };
+  const cuts = holes.filter((h) => h.z0 < 1).map((h) => [h.t0 - T.cw, h.t1 + T.cw]).sort((x, y) => x[0] - y[0]);
+  let t = 0;
+  for (const [c0, c1] of cuts.concat([[e.len, e.len]])) { if (c0 > t) add(t, c0, 0, T.bh, T.bt); t = Math.max(t, c1); }
+  for (const h of holes) {
+    const floor = h.z0 < 1;
+    add(h.t0 - T.cw, h.t0, floor ? 0 : h.z0, h.z1, T.ct);
+    add(h.t1, h.t1 + T.cw, floor ? 0 : h.z0, h.z1, T.ct);
+    add(h.t0 - T.cw, h.t1 + T.cw, h.z1, h.z1 + T.ch, T.ct);
+    if (!floor) add(h.t0 - T.cw, h.t1 + T.cw, h.z0 - T.cw, h.z0, T.ct);
+  }
+  return P;
+}
+
 function textSprite(text, color = '#15201A', bg = 'rgba(250,251,248,0.92)') {
   const c = document.createElement('canvas');
   const x = c.getContext('2d');
@@ -153,9 +189,11 @@ export class View3D {
         G.add(ln);
       }
       const H = m.val(r.dims.h);
+      const TR = m.trimSpec(p), trimPcs = [];
       for (const e of g.edges) {
         if (e.type === 'open') continue;
         const holes = m.holesOnEdge(sc, e, M.ext);
+        trimPcs.push(...trimPieces(e, holes, TR));
         const wallHex = m.resolveColor(p, m.wallColorRef(p, r, e.i), '#e8e5de');
         const geo = quadsGeometry(e.a, e.u, e.n, e.len, 0, H, holes);
         const mesh = new THREE.Mesh(geo, this.mat(wallHex, { side: THREE.FrontSide }));
@@ -179,6 +217,11 @@ export class View3D {
             gm.userData.ref = h.ref; G.add(gm); this.pick.push(gm);
           }
         }
+      }
+      if (trimPcs.length) {
+        const tm = new THREE.Mesh(trimGeometry(trimPcs), this.mat(m.resolveColor(p, r.finish && r.finish.trim, '#f2f1ec'), { roughness: 0.6 }));
+        tm.userData.ref = ref;
+        G.add(tm);
       }
       if (ui.ceiling || focus) {
         if (ui.ceiling) {

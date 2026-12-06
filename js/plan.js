@@ -198,11 +198,15 @@ export function drawPlan(app, s, pal, opt = {}) {
     }
   });
 
-  // objects
+  // objects: floor items first, then wall-hung ones (uppers, mirrors, mantel) as dashed outlines above
   const drag = app.dragTemp;
-  for (const so of sc.objects) {
+  const HUNG = 40;
+  const objs = sc.objects.slice().sort((a, b) => ((a.item.z || 0) >= HUNG) - ((b.item.z || 0) >= HUNG));
+  let labels = '';
+  for (const so of objs) {
     const o = so.item;
     if (app.ui.objects === false) continue;
+    const hung = (o.z || 0) >= HUNG && !o.wire;
     let corners = so.corners;
     if (drag && drag.id === o.id) corners = m.objCorners(Object.assign({}, o, { x: drag.x, y: drag.y }));
     const isSel = sel === so.ref;
@@ -213,6 +217,8 @@ export function drawPlan(app, s, pal, opt = {}) {
     const dash = o.track && st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : '';
     if (o.wire) {
       h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="transparent" stroke="${isSel ? pal.sel : body}" stroke-width="${(isSel ? 2.4 : 1.6) * k}" ${dash || `stroke-dasharray="${5 * k} ${3 * k}"`}/></g>`;
+    } else if (hung) {
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${finish ? body : pal.surface}" fill-opacity="${isSel ? 0.35 : 0.14}" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.6}" stroke-dasharray="${6 * k} ${4 * k}"/></g>`;
     } else if (!finish) {
       h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${pal.surface}" fill-opacity="0.92" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.75}" ${dash}/></g>`;
     } else {
@@ -220,12 +226,13 @@ export function drawPlan(app, s, pal, opt = {}) {
     }
     const bb = m.bbox(corners);
     const minPx = Math.min(o.w, o.d) * s;
-    if (o.label !== false && (minPx > 26 || isSel)) {
+    if ((o.label !== false && !hung && (minPx > 26 || isSel)) || isSel) {
       const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
       const fs = Math.min(11.5, Math.max(9, minPx / 4)) * k;
-      h += `<text x="${cx}" y="${cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" pointer-events="none" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}">${esc(o.name)}</text>`;
+      labels += `<text x="${cx}" y="${cy}" font-size="${fs}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" pointer-events="none" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}">${esc(o.name)}</text>`;
     }
   }
+  h += labels;
 
   // rulers (the selected one goes on top of its measurement callouts)
   h += planRulers(app, k, pal, sel, false);

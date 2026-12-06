@@ -38,7 +38,8 @@ Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<
 
 ### house
 `dims`: `back`, `right`, `front`, `left` (outside lengths, the only ones required to lock the house), `sqA`…`sqD` (6-8-10 corner square checks: mark 8' along the back or front wall and 6' along the end wall from that corner, and the marks should be 10' apart), `diagAC`, `diagBD` (optional full diagonals, rarely possible over a set house), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
-`roof`: `{ pitch, eave, overhang }`. `entry`: front accent gable centered on door `F7`. `finish`: `body`, `trim`, `accent`, `roof`, `skirting`, `lights`.
+Interior trim, used everywhere: `caseW` (flat casing at the sides of windows and doors, and under windows, 2"), `caseHead` (head casing, 3 1/2"), `caseT` (casing thickness, 1/2"), `baseH` (flat baseboard height, 3 1/2"), `baseT` (baseboard thickness, 1/2"). Room wall views and 3D draw the casings and baseboards from these, covering sizes follow them, and loose furniture snaps to the baseboard face.
+`roof`: `{ pitch, eave, overhang }`. `entry`: front accent gable on door `F7`, centered on `center` (inches from corner D, the dormer centerline 415 1/4) when given. `finish`: `body`, `trim`, `accent`, `roof`, `skirting`, `lights`.
 
 ### openings (exterior windows and doors)
 ```json
@@ -46,7 +47,9 @@ Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<
   "dims": { "fromA": {...}, "width": {...}, "fromB": {...}, "height": {...}, "sill": {...}, "inW": {...}, "inH": {...} },
   "finish": { "door": "f:extdoor", "frame": "f:winframe", "glass": "f:glass", "trim": "f:trimint" } }
 ```
-`fromA` = wall's first corner to the near edge, `fromB` = second corner to the far edge (corners per wall: back A→B, right B→C, front D→C, left A→D). Lock-in needs fromA + width + fromB (they must add up to the wall) plus height (and sill for windows). `inW`/`inH` are optional inside-trim sizes for window coverings.
+`fromA` = wall's first corner to the near edge, `fromB` = second corner to the far edge (corners per wall: back A→B, right B→C, front D→C, left A→D). Lock-in needs fromA + width + fromB (they must add up to the wall) plus height (and sill for windows).
+Optional covering sizes on every opening: `opW`/`opH` the inside opening (drywall to drywall, inside mount) and `inW`/`inH` the outside of the casing (outside mount). Until measured, their plan values follow the opening and the house trim (`inW` = opening + 2 × `caseW`; `inH` = opening + `caseHead`, plus `caseW` under a window). An update does not need to set them.
+Where the plan came from: back and front positions are the running dimensions on production plan 1-A4 (from the far corner's outside face); end-wall positions on 1-A4 are taken from the inside face of the back or front wall, 6 1/2" in.
 
 ### structures (outdoor: porch, steps, landing, pad, patio, awning, strip)
 Same along-wall dims as openings plus `depth` (out from the house), `out` (gap from house wall to near edge), `height` (top above grade). `type: "awning"` draws as a roof outline. Steps may carry `steps: { count, tread }`.
@@ -80,7 +83,9 @@ These are **not in the starting data** at the owner's request. Add them with an 
   "track": false, "locked": false, "note": "" }
 ```
 - `x, y` is the **center** in house coordinates. `w` runs along the object's own x axis, `d` along its y axis, `rot` turns it clockwise as seen on the plan.
-- `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item).
+- `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item). A built-in with a measured `offL` or `offB` keeps that distance when its room's walls change.
+- `label: false` hides the name on drawings until the item is selected. Items with `z` of 40 or more (uppers, mirrors, mantel) draw as dashed outlines on the plan.
+- The front faces +y at `rot: 0`. Against a left-hand wall of a room use `rot: 270`, a right-hand wall `rot: 90`, the far wall `rot: 180`.
 
 ### rulers (rulers and spans drawn on the plan or an elevation)
 ```json
@@ -140,9 +145,9 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 
 | op | fields | does |
 |---|---|---|
-| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes` or `rulers`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. |
+| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes` or `rulers`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
 | `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
-| `update` | `ref`, `set` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). |
+| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
 | `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
 | `measure` | `ref`, `key`, `val`, `note?`, `force?` | Record a field measurement. Skipped if already measured unless `force`. Use only for numbers the owner measured. |
 | `remove` | `ref`, `force?` | Remove an item. Skipped if it has measurements or is locked unless `force`. |
@@ -150,7 +155,18 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 | `setFinish` | `id`, `set` | Add or edit a library finish. |
 | `note` | `text` | Add a note to the project. |
 
-Rules the app enforces: locked items are never changed, measured values are never overwritten (except `measure` with `force`), and a snapshot is saved before an update is applied.
+Rules the app enforces: locked items are never changed, measured values are never overwritten (except `measure` with `force`), and a snapshot is saved before an update is applied. Items an update places, and rooms it reshapes, are not carried along by room anchors in the same update.
+
+### Refining the starting plan
+
+When the starting plan itself changes (better drawings), edit `tools/build-seed.mjs`, run it, and turn the change into an update for projects already in use:
+```bash
+git show HEAD:data/seed.json > /tmp/seed-old.json
+node tools/build-seed.mjs
+node tools/seed-diff.mjs /tmp/seed-old.json data/seed.json 2026-12-06-production-drawings "Title" "Summary" > updates/2026-12-06-production-drawings.json
+node tools/validate-update.mjs updates/2026-12-06-production-drawings.json --base /tmp/seed-old.json
+```
+Add the update's id to `appliedUpdates` in the builder, so new installs that already have it are not offered it.
 
 ### Examples
 
@@ -171,4 +187,6 @@ Paint the primary bedroom:
 { "op": "assign", "ref": "rm:pbr", "surface": "walls", "value": "f:sw7029" }
 ```
 
-Room ids: `pb` primary bath, `tr` toilet room, `wic` walk-in wardrobe, `hp` hidden pantry, `kit` kitchen, `din` dining, `b3` bedroom 3, `b3w` bed 3 wardrobe, `coat` coat closet, `fau` furnace and water heater, `b2a` bath 2, `ut` utility, `pbr` primary bedroom, `liv` living room, `ent` entry, `hall` hall, `den` den, `b2c` bed 2 closet, `b2` bedroom 2, `b2b` bed 2 bath, `fam` family room.
+Room ids: `pb` primary bath, `tr` toilet room, `wic` walk-in wardrobe, `hp` hidden pantry, `kit` kitchen, `din` dining, `b3` bedroom 3, `b3w` bed 3 wardrobe, `coat` coat closet, `fau` furnace and water heater, `b2a` bath 2, `ut` utility, `pbr` primary bedroom, `liv` living room, `ent` entry, `hall` hall, `den` den, `b2c` bed 2 closet, `b2` bedroom 2, `b2b` half bath, `fam` family room.
+
+Built-ins and fixtures: `fx1` island cabinet, `fx2` sink run, `fx3` range, `fx4` refrigerator, `fx5` electric fireplace, `fx6` washer, `fx7` dryer, `fx8` primary tub, `fx9` primary vanity, `fx10` bath 2 tub, `fx11` bath 2 vanity, `kit-island-top`, `kit-base-c`, `kit-range-l`, `kit-range-r`, `kit-upper-l`, `kit-upper-hood`, `kit-upper-r`, `kit-upper-c`, `kit-upper-fridge`, `tr-cabinet`, `tr-toilet`, `b2a-toilet`, `hb-sink`, `hb-toilet`, `pb-mirror-1`, `pb-mirror-2`, `b2a-mirror`, `hb-mirror`, `ut-sink`, `ut-locker`, `fam-mantel`.

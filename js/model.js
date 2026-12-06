@@ -93,6 +93,37 @@ export function houseM(p) {
     corner: (k) => ({ A: [0, 0], B: [L, 0], C: [L, D], D: [0, D] }[k]),
   };
 }
+// Interior trim: flat casing around windows and doors (head taller), flat baseboard.
+export const TRIM_DEFAULTS = { caseW: 2, caseHead: 3.5, caseT: 0.5, baseH: 3.5, baseT: 0.5 };
+export function trimSpec(p) {
+  const d = (p.house && p.house.dims) || {};
+  const g = (k) => (d[k] ? val(d[k]) : TRIM_DEFAULTS[k]);
+  return { cw: g('caseW'), ch: g('caseHead'), ct: g('caseT'), bh: g('baseH'), bt: g('baseT') };
+}
+// Covering sizes for an opening: inside mount (drywall opening) and outside mount (outside of casing).
+export function coverSizes(p, op) {
+  const T = trimSpec(p), d = op.dims;
+  const ow = d.opW ? val(d.opW) : val(d.width), oh = d.opH ? val(d.opH) : val(d.height);
+  const win = op.type === 'window';
+  return {
+    inside: [ow, oh],
+    outside: [d.inW ? val(d.inW) : ow + 2 * T.cw, d.inH ? val(d.inH) : oh + T.ch + (win ? T.cw : 0)],
+  };
+}
+// Keep unmeasured covering sizes in step with the opening and the trim spec.
+function syncTrimPlans(p) {
+  const T = trimSpec(p);
+  for (const op of p.openings || []) {
+    const d = op.dims;
+    if (!d || !d.width || !d.height) continue;
+    const win = op.type === 'window';
+    const set = (k, v) => { if (!d[k]) d[k] = dim(v); else if (d[k].val == null) d[k].plan = Math.round(v * 16) / 16; };
+    set('opW', val(d.width));
+    set('opH', val(d.height));
+    set('inW', val(d.opW) + 2 * T.cw);
+    set('inH', val(d.opH) + T.ch + (win ? T.cw : 0));
+  }
+}
 export function wallPoint(M, w, s) {
   if (w === 'back') return [s, 0];
   if (w === 'right') return [M.L, s];
@@ -224,7 +255,12 @@ export function slots(p, ref) {
       S('floorH', 'Grade to finished floor', false, 'Elevation', 'At the front door'),
       S('wallH', 'Floor to eave', false, 'Elevation', 'Outside, floor line to underside of eave'),
       S('extWall', 'Exterior wall thickness', false, 'Construction', 'Inside drywall face to outside siding face, at a door jamb'),
-    ];
+      S('caseW', 'Casing width (sides)', false, 'Interior trim', 'Flat casing around windows and doors, face width'),
+      S('caseHead', 'Head casing height', false, 'Interior trim', 'Flat casing across the top of windows and doors'),
+      S('caseT', 'Casing thickness', false, 'Interior trim', 'How far the casing stands off the wall'),
+      S('baseH', 'Baseboard height', false, 'Interior trim', 'Flat baseboard, floor to top'),
+      S('baseT', 'Baseboard thickness', false, 'Interior trim', 'How far the baseboard stands off the wall'),
+    ].filter((x) => it.dims[x.key]);
   }
   if (it.kind === 'opening') {
     const W = WALLS[it.wall];
@@ -236,10 +272,10 @@ export function slots(p, ref) {
       S('height', door ? 'Opening height' : 'Window height', true, 'Elevation'),
     ];
     if (!door) out.push(S('sill', 'Floor to sill', true, 'Elevation', 'Inside, finished floor to top of sill'));
-    if (!door) {
-      out.push(S('inW', 'Inside trim width', false, 'Inside trim (for coverings)', 'Outside edge of casing to edge'));
-      out.push(S('inH', 'Inside trim height', false, 'Inside trim (for coverings)'));
-    }
+    out.push(S('opW', 'Inside opening width', false, 'Inside, for coverings', 'Drywall to drywall, for an inside mount'));
+    out.push(S('opH', 'Inside opening height', false, 'Inside, for coverings', door ? 'Floor to top of opening' : 'Sill to top of opening, for an inside mount'));
+    out.push(S('inW', 'Outside of casing, width', false, 'Inside, for coverings', 'Outer edge of left casing to outer edge of right casing, for an outside mount'));
+    out.push(S('inH', 'Outside of casing, height', false, 'Inside, for coverings', door ? 'Floor to top of head casing' : 'Bottom of lower casing to top of head casing'));
     return out.filter((s) => it.dims[s.key]);
   }
   if (it.kind === 'structure') {
@@ -348,6 +384,8 @@ export function migrate(p) {
   if (p.settings.showRulers == null) p.settings.showRulers = true;
   const d = p.house && p.house.dims;
   if (d) for (const c of ['A', 'B', 'C', 'D']) if (!d['sq' + c]) d['sq' + c] = dim(120);
+  if (d) for (const [k, v] of Object.entries(TRIM_DEFAULTS)) if (!d[k]) d[k] = dim(v);
+  syncTrimPlans(p);
   for (const r of p.rulers) { if (!r.pts) { r.pts = [r.a, r.b].filter(Boolean); delete r.a; delete r.b; } }
   return p;
 }
@@ -366,7 +404,9 @@ export function nudgeDim(p, ref, key, delta) {
 
 /* ---------------- mutations ---------------- */
 // Run a change and carry each room's objects along if the room moved.
-export function followRooms(p, fn) {
+// opt.skip: object ids placed explicitly during fn; opt.skipRooms: room ids whose shape fn redefined
+// (their anchor moved because the plan changed, not because the house did, so nothing is carried).
+export function followRooms(p, fn, opt = {}) {
   const M0 = houseM(p);
   const before = new Map(p.rooms.map((r) => [r.id, roomAnchor(p, r, M0)]));
   const res = fn();
@@ -376,7 +416,8 @@ export function followRooms(p, fn) {
     if (!a0) continue;
     const dx = a1[0] - a0[0], dy = a1[1] - a0[1];
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) continue;
-    for (const o of p.objects) if (o.room === r.id) { o.x += dx; o.y += dy; syncObjDims(p, o); }
+    if (opt.skipRooms && opt.skipRooms.has(r.id)) continue;
+    for (const o of p.objects) if (o.room === r.id && !(opt.skip && opt.skip.has(o.id))) { o.x += dx; o.y += dy; syncObjDims(p, o); }
   }
   // Built-ins with a measured distance to the room's wall faces stay that far from them.
   for (const o of p.objects) {
@@ -388,6 +429,7 @@ export function followRooms(p, fn) {
     if (mB) o.y += rb[1] + o.dims.offB.val - bb[1];
     syncObjDims(p, o);
   }
+  syncTrimPlans(p);
   return res;
 }
 export function setMeasure(p, ref, key, inches, note) {
@@ -596,14 +638,17 @@ export function snapObject(p, scene, o, x, y, opt = {}) {
   const rot = (((o.rot || 0) % 360) + 360) % 360;
   const axis = rot % 90 === 0;
   const guides = [];
+  // Loose furniture on the floor stops at the baseboard; built-ins and wall-hung items go to the wall.
+  const T = trimSpec(p);
+  const off = !o.track && (o.z || 0) < T.bh ? T.bt : 0;
   if (axis) {
     const bb = objBox(test);
     const xs = [], ys = [];
     for (const { g } of scene.rooms) {
       for (const e of g.edges) {
         if (e.type === 'open') continue;
-        if (Math.abs(e.u[1]) < 0.01) ys.push({ v: e.a[1], r: [Math.min(e.a[0], e.b[0]), Math.max(e.a[0], e.b[0])] });
-        if (Math.abs(e.u[0]) < 0.01) xs.push({ v: e.a[0], r: [Math.min(e.a[1], e.b[1]), Math.max(e.a[1], e.b[1])] });
+        if (Math.abs(e.u[1]) < 0.01) ys.push({ v: e.a[1] + e.n[1] * off, r: [Math.min(e.a[0], e.b[0]), Math.max(e.a[0], e.b[0])] });
+        if (Math.abs(e.u[0]) < 0.01) xs.push({ v: e.a[0] + e.n[0] * off, r: [Math.min(e.a[1], e.b[1]), Math.max(e.a[1], e.b[1])] });
       }
     }
     for (const so of scene.objects) {

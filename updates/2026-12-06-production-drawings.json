@@ -1,0 +1,1824 @@
+{
+ "schema": "measureme-update/1",
+ "id": "2026-12-06-production-drawings",
+ "title": "Production drawings and trim",
+ "summary": "Window and door positions, walls, built-ins, mirrors and trim from the Clayton production drawings",
+ "date": "2026-12-06",
+ "ops": [
+  {
+   "op": "setPlan",
+   "ref": "house",
+   "key": "caseW",
+   "plan": 2
+  },
+  {
+   "op": "setPlan",
+   "ref": "house",
+   "key": "caseHead",
+   "plan": 3.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "house",
+   "key": "caseT",
+   "plan": 0.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "house",
+   "key": "baseH",
+   "plan": 3.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "house",
+   "key": "baseT",
+   "plan": 0.5
+  },
+  {
+   "op": "update",
+   "ref": "house",
+   "set": {
+    "entry": {
+     "door": "F7",
+     "center": 415.25,
+     "width": 96,
+     "pitch": 9,
+     "column": 6,
+     "siding": "lap",
+     "lights": 2
+    }
+   }
+  },
+  {
+   "op": "setFinish",
+   "id": "walnut",
+   "set": {
+    "name": "Walnut",
+    "brand": "",
+    "code": "",
+    "sheen": "",
+    "hex": "#5B3F2C",
+    "type": "cabinet",
+    "note": "Kitchen cabinets: \"Walnut\" handwritten on sheet 5-A. Drawer over door per order. Confirm on site.",
+    "confirmed": false
+   }
+  },
+  {
+   "op": "setFinish",
+   "id": "mirror",
+   "set": {
+    "name": "Mirror",
+    "brand": "",
+    "code": "",
+    "sheen": "",
+    "hex": "#CCDCE2",
+    "type": "glass",
+    "note": "",
+    "confirmed": false
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B2",
+   "key": "fromA",
+   "plan": 139.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B2",
+   "key": "fromB",
+   "plan": 736.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B3",
+   "key": "fromA",
+   "plan": 270.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B3",
+   "key": "fromB",
+   "plan": 545.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B4",
+   "key": "fromA",
+   "plan": 406
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B4",
+   "key": "fromB",
+   "plan": 434
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B5",
+   "key": "fromA",
+   "plan": 535.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B5",
+   "key": "fromB",
+   "plan": 340.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B6",
+   "key": "fromA",
+   "plan": 575.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B6",
+   "key": "fromB",
+   "plan": 300.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B7",
+   "key": "fromA",
+   "plan": 649.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B7",
+   "key": "fromB",
+   "plan": 226.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B8",
+   "key": "fromA",
+   "plan": 779
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B8",
+   "key": "fromB",
+   "plan": 97
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B9",
+   "key": "fromA",
+   "plan": 821.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:B9",
+   "key": "fromB",
+   "plan": 54.5
+  },
+  {
+   "op": "update",
+   "ref": "op:R1",
+   "set": {
+    "spec": "GW4 half-lite. About 34 wide on the production plan; confirm"
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R1",
+   "key": "fromA",
+   "plan": 15.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R1",
+   "key": "width",
+   "plan": 34
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R1",
+   "key": "fromB",
+   "plan": 310.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R2",
+   "key": "fromA",
+   "plan": 131
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R2",
+   "key": "fromB",
+   "plan": 193
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R3",
+   "key": "fromA",
+   "plan": 183
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R3",
+   "key": "fromB",
+   "plan": 141
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R4",
+   "key": "fromA",
+   "plan": 235.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R4",
+   "key": "fromB",
+   "plan": 88.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R5",
+   "key": "fromA",
+   "plan": 288
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:R5",
+   "key": "fromB",
+   "plan": 36
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F1",
+   "key": "fromA",
+   "plan": 47.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F1",
+   "key": "fromB",
+   "plan": 828.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F2",
+   "key": "fromA",
+   "plan": 86.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F2",
+   "key": "fromB",
+   "plan": 789.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F3",
+   "key": "fromA",
+   "plan": 125.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F3",
+   "key": "fromB",
+   "plan": 750.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F4",
+   "key": "fromA",
+   "plan": 231
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F4",
+   "key": "fromB",
+   "plan": 645
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F5",
+   "key": "fromA",
+   "plan": 270.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F5",
+   "key": "fromB",
+   "plan": 605.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F6",
+   "key": "fromA",
+   "plan": 310
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F6",
+   "key": "fromB",
+   "plan": 566
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F7",
+   "key": "fromA",
+   "plan": 398.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F7",
+   "key": "fromB",
+   "plan": 477.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F8",
+   "key": "fromA",
+   "plan": 469.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F8",
+   "key": "fromB",
+   "plan": 406.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F9",
+   "key": "fromA",
+   "plan": 509
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F9",
+   "key": "fromB",
+   "plan": 367
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F10",
+   "key": "fromA",
+   "plan": 628.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F10",
+   "key": "fromB",
+   "plan": 247.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F11",
+   "key": "fromA",
+   "plan": 667.75
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F11",
+   "key": "fromB",
+   "plan": 208.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F13",
+   "key": "fromA",
+   "plan": 866.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:F13",
+   "key": "fromB",
+   "plan": 9.5
+  },
+  {
+   "op": "update",
+   "ref": "op:L1",
+   "set": {
+    "tag": "W-19",
+    "spec": "Obscure glass. 24 wide on the production plan; height not shown"
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L1",
+   "key": "fromA",
+   "plan": 62.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L1",
+   "key": "width",
+   "plan": 24
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L1",
+   "key": "fromB",
+   "plan": 273.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L1",
+   "key": "sill",
+   "plan": 60
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L2",
+   "key": "fromA",
+   "plan": 190.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L2",
+   "key": "fromB",
+   "plan": 139.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L3",
+   "key": "fromA",
+   "plan": 232.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L3",
+   "key": "fromB",
+   "plan": 55.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L4",
+   "key": "fromA",
+   "plan": 317
+  },
+  {
+   "op": "setPlan",
+   "ref": "op:L4",
+   "key": "fromB",
+   "plan": 13
+  },
+  {
+   "op": "update",
+   "ref": "rm:pb",
+   "set": {
+    "lp": [
+     49.5,
+     121.5
+    ]
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:pb",
+   "key": "e0",
+   "plan": 81.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:pb",
+   "key": "e2",
+   "plan": 28
+  },
+  {
+   "op": "add",
+   "collection": "rooms",
+   "replace": true,
+   "item": {
+    "id": "wic",
+    "kind": "room",
+    "name": "Walk-in wardrobe",
+    "tiny": false,
+    "anchor": {
+     "c": "A",
+     "dx": 92,
+     "dy": 6.5,
+     "ext": [
+      0,
+      1
+     ]
+    },
+    "lp": [
+     56,
+     38.5
+    ],
+    "edges": [
+     {
+      "dir": 0,
+      "type": "ext"
+     },
+     {
+      "dir": 90,
+      "type": "int"
+     },
+     {
+      "dir": 180,
+      "type": "int"
+     },
+     {
+      "dir": -90,
+      "type": "open"
+     },
+     {
+      "dir": 180,
+      "type": "int"
+     },
+     {
+      "dir": -90,
+      "type": "int"
+     }
+    ],
+    "dims": {
+     "e0": {
+      "plan": 99,
+      "val": null,
+      "at": null
+     },
+     "e1": {
+      "plan": 89.5,
+      "val": null,
+      "at": null
+     },
+     "e2": {
+      "plan": 73,
+      "val": null,
+      "at": null
+     },
+     "e3": {
+      "plan": 28,
+      "val": null,
+      "at": null
+     },
+     "e4": {
+      "plan": 26,
+      "val": null,
+      "at": null
+     },
+     "e5": {
+      "plan": 61.5,
+      "val": null,
+      "at": null
+     },
+     "h": {
+      "plan": 108,
+      "val": null,
+      "at": null
+     }
+    },
+    "features": [
+     {
+      "id": "D3",
+      "kind": "feature",
+      "type": "door",
+      "name": "Walk-in wardrobe door",
+      "edge": 4,
+      "dims": {
+       "fromStart": {
+        "plan": 0,
+        "val": null,
+        "at": null
+       },
+       "width": {
+        "plan": 28,
+        "val": null,
+        "at": null
+       },
+       "fromEnd": {
+        "plan": 0,
+        "val": null,
+        "at": null
+       },
+       "height": {
+        "plan": 80,
+        "val": null,
+        "at": null
+       }
+      },
+      "locked": false
+     }
+    ],
+    "locked": false
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hp",
+   "key": "e0",
+   "plan": 37
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hp",
+   "key": "e2",
+   "plan": 37
+  },
+  {
+   "op": "update",
+   "ref": "rm:kit",
+   "set": {
+    "anchor": {
+     "c": "A",
+     "dx": 195,
+     "dy": 60.125,
+     "ext": [
+      0,
+      0
+     ]
+    },
+    "edges": [
+     {
+      "dir": -45,
+      "type": "int"
+     },
+     {
+      "dir": 0,
+      "type": "ext"
+     },
+     {
+      "dir": 90,
+      "type": "open"
+     },
+     {
+      "dir": 180,
+      "type": "open"
+     },
+     {
+      "dir": -90,
+      "type": "int"
+     }
+    ],
+    "lp": [
+     105,
+     89.875
+    ]
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:kit",
+   "key": "e0",
+   "plan": 75.8125
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:kit",
+   "key": "e1",
+   "plan": 119.375
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:kit",
+   "key": "e3",
+   "plan": 173
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:kit",
+   "key": "e4",
+   "plan": 119.875
+  },
+  {
+   "op": "update",
+   "ref": "rm:ent",
+   "set": {
+    "lp": [
+     23,
+     -35.5
+    ]
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:ent",
+   "key": "e1",
+   "plan": 44
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:ent",
+   "key": "e3",
+   "plan": 44
+  },
+  {
+   "op": "update",
+   "ref": "rm:hall",
+   "set": {
+    "edges": [
+     {
+      "dir": 90,
+      "type": "open"
+     },
+     {
+      "dir": 180,
+      "type": "int"
+     },
+     {
+      "dir": 137.121,
+      "type": "int"
+     },
+     {
+      "dir": 90,
+      "type": "int"
+     },
+     {
+      "dir": -176.424,
+      "type": "open"
+     },
+     {
+      "dir": 180,
+      "type": "int"
+     },
+     {
+      "dir": 135,
+      "type": "int"
+     },
+     {
+      "dir": -90,
+      "type": "open"
+     },
+     {
+      "dir": 0,
+      "type": "int"
+     },
+     {
+      "dir": -45,
+      "type": "int"
+     },
+     {
+      "dir": -90,
+      "type": "open"
+     },
+     {
+      "dir": 0,
+      "type": "int"
+     }
+    ]
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e3",
+   "plan": 37.875
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e4",
+   "plan": 32.0625
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e5",
+   "plan": 133.8125
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e6",
+   "plan": 41.25
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e7",
+   "plan": 75.1875
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:hall",
+   "key": "e8",
+   "plan": 135.8125
+  },
+  {
+   "op": "update",
+   "ref": "rm:den",
+   "set": {
+    "lp": [
+     -59,
+     -53.5
+    ]
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:den",
+   "key": "e0",
+   "plan": 128
+  },
+  {
+   "op": "setPlan",
+   "ref": "rm:den",
+   "key": "e3",
+   "plan": 99.1875
+  },
+  {
+   "op": "update",
+   "ref": "rm:b2b",
+   "set": {
+    "name": "Half bath"
+   },
+   "when": {
+    "name": "Bed 2 bath"
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ft:D1",
+   "set": {
+    "type": "double",
+    "name": "Primary bath double doors"
+   },
+   "when": {
+    "name": "Primary bath bifold doors"
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D1",
+   "key": "fromStart",
+   "plan": 23
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D1",
+   "key": "width",
+   "plan": 46
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D1",
+   "key": "fromEnd",
+   "plan": 40.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D5",
+   "key": "fromStart",
+   "plan": 41.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D5",
+   "key": "width",
+   "plan": 31
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D5",
+   "key": "fromEnd",
+   "plan": 7.5
+  },
+  {
+   "op": "setPlan",
+   "ref": "ft:D5",
+   "key": "height",
+   "plan": 98
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx1",
+   "set": {
+    "x": 312,
+    "y": 100.5,
+    "rot": 0
+   },
+   "when": {
+    "x": 314,
+    "y": 104,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx1",
+   "set": {
+    "color": "f:walnut",
+    "top": null,
+    "note": "Sheet 5-B: 96 x 24 cabinet, MDF covers on all sides. Top is a separate item (98 x 41). Measure to lock in."
+   },
+   "when": {
+    "color": "f:cab",
+    "top": {
+     "color": "f:counter",
+     "t": 1.5
+    },
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx1",
+   "key": "w",
+   "plan": 96
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx1",
+   "key": "d",
+   "plan": 24
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx1",
+   "key": "h",
+   "plan": 35.5
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx2",
+   "set": {
+    "x": 315.125,
+    "y": 18.5,
+    "rot": 0
+   },
+   "when": {
+    "x": 309,
+    "y": 18.5,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx2",
+   "set": {
+    "color": "f:walnut",
+    "note": "Sheet 5-A run A: 13 1/2 corner + 24 + 73 1/2 sink area. Top 122 along the wall, 25 deep. Optional dishwasher. Measure to lock in."
+   },
+   "when": {
+    "color": "f:cab",
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx2",
+   "key": "w",
+   "plan": 111
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx2",
+   "key": "h",
+   "plan": 35.5
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx3",
+   "set": {
+    "x": 231,
+    "y": 42.5,
+    "rot": 315
+   },
+   "when": {
+    "x": 238.2,
+    "y": 43.4,
+    "rot": 128.3
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx3",
+   "set": {
+    "note": "30 1/2 range opening in the angled run (optional gas range on 1-A3). Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx4",
+   "set": {
+    "x": 210,
+    "y": 117.125,
+    "rot": 270
+   },
+   "when": {
+    "x": 220,
+    "y": 118,
+    "rot": 90
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx4",
+   "set": {
+    "note": "Refrigerator area on sheet 5-A run C, cabinet above from 73 in. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx5",
+   "set": {
+    "x": 822.5,
+    "y": 346.5,
+    "rot": 180
+   },
+   "when": {
+    "x": 816,
+    "y": 336,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx5",
+   "set": {
+    "note": "Centered on the OSB backing (P43 to P45) on 1-A4. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx6",
+   "set": {
+    "x": 860.5,
+    "rot": 180,
+    "y": 103
+   },
+   "when": {
+    "x": 855.5,
+    "y": 103,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx7",
+   "set": {
+    "x": 891.5,
+    "rot": 180,
+    "y": 103
+   },
+   "when": {
+    "x": 886.5,
+    "y": 103,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx7",
+   "set": {
+    "note": "Dryer vent 2'-11\" from corner B on 1-A3. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx8",
+   "set": {
+    "x": 59,
+    "y": 27.5,
+    "rot": 0
+   },
+   "when": {
+    "x": 60,
+    "y": 22.5,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx8",
+   "set": {
+    "note": "60 x 42 x 77 tub/shower on 1-A4, in a 61 in alcove. Dead space behind its left end. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx8",
+   "key": "d",
+   "plan": 42
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx8",
+   "key": "h",
+   "plan": 77
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx9",
+   "set": {
+    "y": 138.5,
+    "rot": 270,
+    "x": 17.5
+   },
+   "when": {
+    "x": 17.5,
+    "y": 113,
+    "rot": 90
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx9",
+   "set": {
+    "note": "Sheet 7-A I: 71 cabinet plus 8 chase, top 78 x 22, sinks 16 and 61 from the end. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx9",
+   "key": "w",
+   "plan": 78
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx9",
+   "key": "h",
+   "plan": 35.5
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx10",
+   "set": {
+    "x": 667.5,
+    "y": 22.5,
+    "rot": 0
+   },
+   "when": {
+    "x": 670,
+    "y": 22.5,
+    "rot": 0
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx11",
+   "set": {
+    "x": 648,
+    "y": 86.5,
+    "rot": 270
+   },
+   "when": {
+    "x": 649,
+    "y": 80,
+    "rot": 90
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:fx11",
+   "set": {
+    "note": "Sheet 7-A II: 54 cabinet, top 55 x 22, one sink. Toe kick register. Measure to lock in."
+   },
+   "when": {
+    "note": "Position from the plan. Measure to lock in."
+   }
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx11",
+   "key": "w",
+   "plan": 55
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx11",
+   "key": "d",
+   "plan": 22
+  },
+  {
+   "op": "setPlan",
+   "ref": "ob:fx11",
+   "key": "h",
+   "plan": 35.5
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 35.5,
+    "rot": 0,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": true,
+    "locked": false,
+    "note": "Sheet 5-B: 98 x 41, overhang on the snack bar side, posts 5 1/2 in from the ends. 56 in from the sink run, 43 in from the side run (1-A4). Measure to lock in.",
+    "id": "kit-island-top",
+    "name": "Island top (snack bar)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 312,
+    "y": 108,
+    "w": 98,
+    "d": 41,
+    "h": 1.5,
+    "color": "f:counter",
+    "dims": {
+     "w": 98,
+     "d": 41,
+     "h": 1.5,
+     "z": 35.5,
+     "offL": 68,
+     "offB": 81
+    }
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 270,
+    "opacity": 1,
+    "wire": false,
+    "top": {
+     "color": "f:counter",
+     "t": 1.5
+    },
+    "label": true,
+    "track": true,
+    "locked": false,
+    "note": "Sheet 5-A run C. Measure to lock in.",
+    "id": "kit-base-c",
+    "name": "Side base cabinet",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 207,
+    "y": 81.625,
+    "w": 33,
+    "d": 24,
+    "h": 35.5,
+    "color": "f:walnut",
+    "dims": {
+     "w": 33,
+     "d": 24,
+     "h": 35.5,
+     "z": 0,
+     "offL": 0,
+     "offB": 58.625
+    }
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 315,
+    "opacity": 1,
+    "wire": false,
+    "top": {
+     "color": "f:counter",
+     "t": 1.5
+    },
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-range-l",
+    "name": "Range base (left)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 246.375,
+    "y": 25.6875,
+    "w": 15,
+    "d": 24,
+    "h": 35.5,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 315,
+    "opacity": 1,
+    "wire": false,
+    "top": {
+     "color": "f:counter",
+     "t": 1.5
+    },
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-range-r",
+    "name": "Range base (right)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 214.1875,
+    "y": 57.875,
+    "w": 15,
+    "d": 24,
+    "h": 35.5,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 52,
+    "rot": 315,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "Sheet 5-A: uppers 52 tall, top at 104 in.",
+    "id": "kit-upper-l",
+    "name": "Upper cabinet (angled, left)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 243.75,
+    "y": 19.875,
+    "w": 17,
+    "d": 12,
+    "h": 52,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 71,
+    "rot": 315,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-upper-hood",
+    "name": "Upper cabinet over range",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 226.0625,
+    "y": 37.5625,
+    "w": 33,
+    "d": 12,
+    "h": 33,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 52,
+    "rot": 315,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-upper-r",
+    "name": "Upper cabinet (angled, right)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 208.375,
+    "y": 55.25,
+    "w": 17,
+    "d": 12,
+    "h": 52,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 52,
+    "rot": 270,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-upper-c",
+    "name": "Upper cabinet (side)",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 201,
+    "y": 81.625,
+    "w": 33,
+    "d": 12,
+    "h": 52,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 73,
+    "rot": 270,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "kit-upper-fridge",
+    "name": "Cabinet over refrigerator",
+    "cat": "cabinet",
+    "room": "kit",
+    "x": 207,
+    "y": 117.125,
+    "w": 33,
+    "d": 24,
+    "h": 31,
+    "color": "f:walnut",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 53,
+    "rot": 180,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "Sheet 7-A III: 28 wide, 8 deep, 53 to 84 in.",
+    "id": "tr-cabinet",
+    "name": "Cabinet over toilet",
+    "cat": "cabinet",
+    "room": "tr",
+    "x": 135,
+    "y": 174,
+    "w": 28,
+    "d": 8,
+    "h": 31,
+    "color": "f:cab",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 180,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "tr-toilet",
+    "name": "Toilet (primary)",
+    "cat": "fixture",
+    "room": "tr",
+    "x": 135,
+    "y": 164,
+    "w": 20,
+    "d": 28,
+    "h": 30,
+    "color": "f:fixture",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 180,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "b2a-toilet",
+    "name": "Toilet (bath 2)",
+    "cat": "fixture",
+    "room": "b2a",
+    "x": 713,
+    "y": 104,
+    "w": 20,
+    "d": 28,
+    "h": 30,
+    "color": "f:fixture",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 0,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "hb-sink",
+    "name": "Pedestal sink (half bath)",
+    "cat": "fixture",
+    "room": "b2b",
+    "x": 682,
+    "y": 191,
+    "w": 20,
+    "d": 18,
+    "h": 34,
+    "color": "f:fixture",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 0,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "hb-toilet",
+    "name": "Toilet (half bath)",
+    "cat": "fixture",
+    "room": "b2b",
+    "x": 715,
+    "y": 196,
+    "w": 20,
+    "d": 28,
+    "h": 30,
+    "color": "f:fixture",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 42,
+    "rot": 270,
+    "opacity": 0.9,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "Mirror schedule: (2) 24 x 40. Bottom height assumed 42 in.",
+    "id": "pb-mirror-1",
+    "name": "Mirror 24 x 40 (primary)",
+    "cat": "decor",
+    "room": "pb",
+    "x": 6.875,
+    "y": 116,
+    "w": 24,
+    "d": 0.75,
+    "h": 40,
+    "color": "f:mirror",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 42,
+    "rot": 270,
+    "opacity": 0.9,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "pb-mirror-2",
+    "name": "Mirror 24 x 40 (primary)",
+    "cat": "decor",
+    "room": "pb",
+    "x": 6.875,
+    "y": 161,
+    "w": 24,
+    "d": 0.75,
+    "h": 40,
+    "color": "f:mirror",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 42,
+    "rot": 270,
+    "opacity": 0.9,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "",
+    "id": "b2a-mirror",
+    "name": "Mirror 40 x 40 (bath 2)",
+    "cat": "decor",
+    "room": "b2a",
+    "x": 637.375,
+    "y": 86.5,
+    "w": 40,
+    "d": 0.75,
+    "h": 40,
+    "color": "f:mirror",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 42,
+    "rot": 0,
+    "opacity": 0.9,
+    "wire": false,
+    "top": null,
+    "label": false,
+    "track": false,
+    "locked": false,
+    "note": "Optional on the mirror schedule.",
+    "id": "hb-mirror",
+    "name": "Mirror 24 x 40 (half bath, optional)",
+    "cat": "decor",
+    "room": "b2b",
+    "x": 682,
+    "y": 182.375,
+    "w": 24,
+    "d": 0.75,
+    "h": 40,
+    "color": "f:mirror",
+    "dims": null
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 180,
+    "opacity": 1,
+    "wire": false,
+    "top": {
+     "color": "f:counter",
+     "t": 1.5
+    },
+    "label": true,
+    "track": true,
+    "locked": false,
+    "note": "Sheet 9-A II: 30 x 24, top 30 1/4 x 25, sink centered. Optional laundry tub on 1-A3. Measure to lock in.",
+    "id": "ut-sink",
+    "name": "Utility sink cabinet",
+    "cat": "cabinet",
+    "room": "ut",
+    "x": 827,
+    "y": 106,
+    "w": 30,
+    "d": 24,
+    "h": 35.5,
+    "color": "f:cab",
+    "dims": {
+     "w": 30,
+     "d": 24,
+     "h": 35.5,
+     "z": 0,
+     "offL": 78,
+     "offB": 87.5
+    }
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 0,
+    "rot": 0,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": true,
+    "track": true,
+    "locked": false,
+    "note": "Sheet 9-A III: two 44 bays, 14 deep, 84 tall; bench seat 88 1/4 x 15 at 19 in; coat hooks; cabinets above. 44 in clear to the end wall for the back door. Measure to lock in.",
+    "id": "ut-locker",
+    "name": "Sport locker and bench",
+    "cat": "cabinet",
+    "room": "ut",
+    "x": 817.5,
+    "y": 14,
+    "w": 88,
+    "d": 15,
+    "h": 84,
+    "color": "f:cab",
+    "dims": {
+     "w": 88,
+     "d": 15,
+     "h": 84,
+     "z": 0,
+     "offL": 39.5,
+     "offB": 0
+    }
+   }
+  },
+  {
+   "op": "add",
+   "collection": "objects",
+   "item": {
+    "kind": "object",
+    "z": 40,
+    "rot": 180,
+    "opacity": 1,
+    "wire": false,
+    "top": null,
+    "label": true,
+    "track": true,
+    "locked": false,
+    "note": "Sheet 10-B: plant built, 72 long, 2x3 on edge, caps on the ends, at 40 in above the floor (bottom assumed). Measure to lock in.",
+    "id": "fam-mantel",
+    "name": "Mantel",
+    "cat": "fixture",
+    "room": "fam",
+    "x": 822.5,
+    "y": 351,
+    "w": 72,
+    "d": 5,
+    "h": 6,
+    "color": "f:trimint",
+    "dims": {
+     "w": 72,
+     "d": 5,
+     "h": 6,
+     "z": 40,
+     "offL": 52.5,
+     "offB": 226.5
+    }
+   }
+  },
+  {
+   "op": "note",
+   "text": "Plan values come from the floor plan, the quote and the Clayton production drawings (1-A3, 1-A4, 5-A, 5-B, 7-A, 9-A, 10-B). Every dimension starts unverified."
+  }
+ ]
+}

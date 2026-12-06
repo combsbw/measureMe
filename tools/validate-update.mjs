@@ -1,5 +1,6 @@
 // Check a design update against the starting plan before pushing it.
-// Run: node tools/validate-update.mjs updates/2026-12-10-living-room.json
+// Run: node tools/validate-update.mjs updates/2026-12-10-living-room.json [--base older-seed.json]
+// --base checks it against an older starting plan (for updates made with tools/seed-diff.mjs).
 import { readFileSync } from 'node:fs';
 import { validateUpdate, applyUpdate } from '../js/updates.js';
 import { derive, totals } from '../js/model.js';
@@ -10,7 +11,8 @@ let upd;
 try { upd = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { console.error('Not valid JSON:', e.message); process.exit(1); }
 const errs = validateUpdate(upd);
 if (errs.length) { console.error('Invalid update:\n- ' + errs.join('\n- ')); process.exit(1); }
-const seed = JSON.parse(readFileSync(new URL('../data/seed.json', import.meta.url), 'utf8'));
+const bi = process.argv.indexOf('--base');
+const seed = JSON.parse(readFileSync(bi > 0 ? process.argv[bi + 1] : new URL('../data/seed.json', import.meta.url), 'utf8'));
 const before = totals(seed);
 const res = applyUpdate(seed, upd);
 derive(seed); // throws if geometry is broken

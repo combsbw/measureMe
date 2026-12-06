@@ -11,7 +11,7 @@ import { drawElev } from './elev.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -371,12 +371,39 @@ export async function checkUpdates(app, silent) {
     } catch (er) { app.toast('Could not load that update'); }
   });
 }
+// Plain-language outline of an update: what it touches, grouped.
+function outlineUpdate(p, ops) {
+  const G = { op: new Set(), rm: new Set(), ft: new Set(), ob: new Set(), st: new Set() };
+  const added = [], fins = [];
+  let house = false, notes = 0;
+  for (const o of ops) {
+    if (o.op === 'add' && o.collection === 'objects') added.push(o.item.name || o.item.id);
+    else if (o.op === 'add' && o.collection === 'finishes') fins.push(o.item.name || o.item.id);
+    else if (o.op === 'add') { const k = { rooms: 'rm', openings: 'op', structures: 'st', rulers: null }[o.collection]; if (k) G[k].add(k + ':' + o.item.id); else added.push(o.item.name || 'Ruler'); }
+    else if (o.op === 'addFeature') G.ft.add('ft:' + o.item.id);
+    else if (o.op === 'setFinish') fins.push((o.set && o.set.name) || o.id);
+    else if (o.op === 'note') notes++;
+    else if (o.ref === 'house') house = true;
+    else if (o.ref) { const k = o.ref.split(':')[0]; if (G[k]) G[k].add(o.ref); }
+  }
+  const names = (set) => [...set].map((r) => { const it = m.getItem(p, r); return it ? it.name || it.id : r.split(':')[1]; });
+  const line = (n, one, many, list) => (n ? `<p class="note" style="margin:0 0 6px"><b>${n} ${n > 1 ? many : one}</b>${list && list.length ? ': ' + list.map(esc).join(', ') : ''}</p>` : '');
+  return line(G.op.size, 'window or door', 'windows and doors', names(G.op)) +
+    line(G.rm.size, 'room', 'rooms', names(G.rm)) +
+    line(G.ft.size, 'interior door', 'interior doors', names(G.ft)) +
+    line(G.ob.size, 'item adjusted', 'items adjusted', names(G.ob)) +
+    line(added.length, 'item added', 'items added', added) +
+    line(G.st.size, 'outdoor structure', 'outdoor structures', names(G.st)) +
+    line(fins.length, 'finish', 'finishes', fins) +
+    (house ? line(1, 'house setting', '', ['footprint, trim or entry values']) : '') +
+    line(notes, 'note', 'notes');
+}
 export async function reviewUpdate(app, upd) {
   const errs = validateUpdate(upd);
   if (errs.length) { sheet('This update has problems', '', `<p class="note">${errs.map(esc).join('<br>')}</p>`); return; }
-  const ops = upd.ops.map((o) => `${o.op}${o.collection ? ' ' + o.collection : ''}${o.ref ? ' ' + o.ref : ''}${o.item && o.item.name ? ' · ' + o.item.name : ''}`);
-  const w = sheet(upd.title || upd.id, esc(upd.summary || ''), `<p class="note" style="margin:0 0 8px">${upd.ops.length} change${upd.ops.length > 1 ? 's' : ''}. A snapshot is saved first, and measured values are kept.</p>
-    <details><summary class="note">Show the changes</summary><p class="note">${ops.map(esc).join('<br>')}</p></details>
+  const ops = upd.ops.map((o) => `${o.op}${o.collection ? ' ' + o.collection : ''}${o.ref ? ' ' + o.ref : ''}${o.key ? ' ' + o.key : ''}${o.item && o.item.name ? ' · ' + o.item.name : ''}`);
+  const w = sheet(upd.title || upd.id, esc(upd.summary || ''), `${outlineUpdate(app.p, upd.ops)}<p class="note" style="margin:8px 0">A snapshot is saved first. Measured values, locked items, and names, colors and positions you changed are kept.</p>
+    <details><summary class="note">Show all ${upd.ops.length} changes</summary><p class="note">${ops.map(esc).join('<br>')}</p></details>
     <div class="row-btns" style="margin-top:12px"><button class="btn" data-x>Not now</button><button class="btn primary" data-apply>Apply update</button></div>`);
   w.querySelector('[data-apply]').addEventListener('click', async () => {
     w.remove();
