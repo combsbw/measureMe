@@ -5,9 +5,10 @@ import { loadProject, saveProject, snapshot, persist, flush, listSnaps } from '.
 import { PlanView } from './plan.js';
 import { ElevView } from './elev.js';
 import { openKeypad } from './keypad.js';
+import { locatorHtml } from './locator.js';
 import { renderInspector, bindInspector } from './inspector.js';
 import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
-import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint } from './ruler.js';
+import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint, point3, dist3 } from './ruler.js';
 import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lists.js';
 import { gcMedia } from './media.js';
 import { mediaIds } from './listmodel.js';
@@ -22,7 +23,7 @@ const ICON = {
 const PREFS_KEY = 'mm-ui';
 const app = {
   p: null, scene: null, sel: null, room: null, view: 'plan', kp: null, dragTemp: null,
-  tool: null, mdraft: null, mstart: null, mpreview: null, rulerEdit: null, calc: null, needSet: null,
+  tool: null, mdraft: null, mstart: null, mpreview: null, rulerEdit: null, rulerPick: null, calc: null, needSet: null,
   ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
   sheet: 'peek', undo: [], redo: [], photos: [],
 };
@@ -98,6 +99,7 @@ function refBox(ref) {
 }
 app.select = (ref, opts = {}) => {
   if (ref && !m.getItem(app.p, ref)) ref = null;
+  if (app.rulerPick && ref !== 'ru:' + app.rulerPick.id) app.rulerPick = null;
   app.sel = ref;
   if (ref) app.sheet = opts.full ? 'full' : app.sheet === 'full' ? 'full' : 'peek';
   if (ref && ref.startsWith('ft:') && opts.focus) { const r = m.featureRoom(app.p, ref.slice(3)); if (r) app.room = r.id; }
@@ -124,13 +126,15 @@ app.unfocus = () => {
 };
 app.setView = (v) => {
   app.view = v;
-  if (v === '3d') { app.tool = null; app.mdraft = null; }
+  // a half-drawn ruler belongs to the view it was started in
+  if (app.mdraft && (app.mdraft.view === '3d') !== (v === '3d')) app.mdraft = null;
+  app.mstart = null; app.mpreview = null;
   document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
   $('#plan').toggleAttribute('hidden', v !== 'plan'); $('#elev').toggleAttribute('hidden', v !== 'elev'); $('#three').toggleAttribute('hidden', v !== '3d');
   savePrefs();
   if (v === 'elev' && app.sel) syncElevToSel();
   if (v === '3d') ensure3D().then(() => app.render());
-  else app.render();
+  else { app.render(); (v === 'plan' ? app.planView : app.elevView).pz.shown(); }
 };
 let v3promise = null;
 function ensure3D() {
@@ -174,7 +178,7 @@ app.openDim = (ref, key, opts = {}) => {
     if (it.track && it.dims && it.dims[key]) return;
     app.kp = { ref, key }; app.render();
     openKeypad({
-      eyebrow: it.name, title: FREE[key], plan: freeValue(it, key), current: null,
+      eyebrow: it.name, title: FREE[key], plan: freeValue(it, key), current: null, locator: locatorHtml(app, ref, key),
       hint: key.startsWith('off') ? 'Sets the exact position. Distance from the room wall face to the nearest edge of the item.' : null,
       onSave: (v) => { app.kp = null; app.commit(`${it.name} ${FREE[key].toLowerCase()}`, (pp) => setObjectValue(pp, m.getItem(pp, ref), key, v)); },
       onClose: () => { app.kp = null; app.render(); },
@@ -193,11 +197,11 @@ app.openDim = (ref, key, opts = {}) => {
   openKeypad({
     eyebrow: (calc ? 'For ' + (m.getItem(p, calc).name || 'the calculation') + ' · ' : '') + it.name, title: slot.label,
     hint: [slot.hint ? slot.hint.replace(/([^.])$/, '$1.') : '', nd && nd.alt ? `Or measure “${nd.alt}” instead if that end is easier to reach.` : ''].filter(Boolean).join(' '),
-    plan: d.plan, current: d.val, canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
+    plan: d.plan, current: d.val, locator: locatorHtml(app, ref, key), suggest: sameAs(p, ref, key), canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
     footer: calc ? (calcLeft ? `${calcLeft} more after this for the calculation` : 'Last one the calculation needs') : slot.req ? null : 'Optional measurement',
-    onSave: (v, { next }) => {
+    onSave: (v, { next, from }) => {
       app.kp = null;
-      app.commit(`${it.name}: ${slot.label}`, (pp) => m.setMeasure(pp, ref, key, v));
+      app.commit(`${it.name}: ${slot.label}`, (pp) => m.setMeasure(pp, ref, key, v, from ? 'Same as ' + from : undefined));
       const st = m.status(app.p, ref);
       if (calc) {
         const A = analyzeRuler(app.p, m.getItem(app.p, calc));
@@ -218,6 +222,15 @@ app.openDim = (ref, key, opts = {}) => {
     onClose: () => { app.kp = null; app.render(); },
   });
 };
+// Measured values of this size on matching items (same window, same door, other rooms' ceilings)
+function sameAs(p, ref, key) {
+  if (!m.sizeKeys(p, ref).includes(key)) return [];
+  const nat = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  return m.copySuggestions(p, ref, key).map((g) => {
+    const names = g.names.slice().sort(nat);
+    return { v: g.v, label: names.length > 3 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ') };
+  });
+}
 app.goMeasure = (q) => {
   const it = m.getItem(app.p, q.ref);
   let room = null;
@@ -242,14 +255,13 @@ app.unlock = async (ref) => {
 };
 /* ---------- rulers and spans ---------- */
 const TOOL_TIPS = {
-  ruler: 'Drag between two points, or tap start then end',
-  span: 'Tap each point in order, then Finish',
+  ruler: 'Tap the start, then the end. Or press and hold, drag, and let go.',
+  span: 'Tap each point in order, then Finish. Press and hold to drag a leg.',
 };
 app.setTool = (t) => {
   app.tool = t && app.tool === t ? null : t;
-  app.mdraft = null; app.mstart = null; app.mpreview = null;
-  if (app.tool && app.view === '3d') app.setView('plan');
-  if (app.tool) app.toast(TOOL_TIPS[app.tool]);
+  app.mdraft = null; app.mstart = null; app.mpreview = null; app.rulerPick = null;
+  if (app.tool) app.toast(app.view === '3d' ? TOOL_TIPS[app.tool] + ' Points snap to corners, windows, doors and items.' : TOOL_TIPS[app.tool]);
   app.render();
 };
 app.undoPoint = () => { if (app.mdraft && app.mdraft.pts.length) { app.mdraft.pts.pop(); if (!app.mdraft.pts.length && !app.mdraft.replace) app.mdraft = null; app.render(); } };
@@ -258,7 +270,7 @@ app.finishDraft = () => {
   const d = app.mdraft;
   if (!d) return;
   const pts = [];
-  for (const r of d.pts) if (!pts.length || m.dist(pts[pts.length - 1].pt, r.pt) >= 0.25) pts.push(r);
+  for (const r of d.pts) if (!pts.length || dist3(pts[pts.length - 1].pt, r.pt) >= 0.25) pts.push(r);
   if (pts.length < 2) { app.toast('Add at least two points'); return; }
   const span = app.tool === 'span';
   app.mdraft = null;
@@ -278,6 +290,7 @@ app.extendRuler = (ref) => {
   if (!r) return;
   let toRes;
   if (r.view === 'plan') toRes = (an) => ({ pt: planPoint(app.scene, an), an });
+  else if (r.view === '3d') toRes = (an) => ({ pt: point3(app.scene, an), an });
   else { const F = elevFrame(app.scene, r.ctx); toRes = (an) => { const q = elevPoint(F, an); return { pt: [F.X(q[0]), q[1]], an }; }; }
   app.tool = 'span';
   app.mdraft = { view: r.view, ctx: r.ctx, pts: r.pts.map(toRes), replace: r.id };
@@ -295,7 +308,7 @@ app.addRuler = (view, ctx, pts) => {
   app.sel = 'ru:' + id;
   app.render();
 };
-app.deleteRuler = (ref) => { app.commit('Delete ruler', (p) => { p.rulers = p.rulers.filter((r) => 'ru:' + r.id !== ref); }); if (app.sel === ref) app.select(null); };
+app.deleteRuler = (ref) => { if (app.rulerPick && 'ru:' + app.rulerPick.id === ref) app.rulerPick = null; app.commit('Delete ruler', (p) => { p.rulers = p.rulers.filter((r) => 'ru:' + r.id !== ref); }); if (app.sel === ref) app.select(null); };
 app.measureCalc = (ref) => {
   const r = m.getItem(app.p, ref);
   if (!r) return;
@@ -336,13 +349,20 @@ function renderCtx() {
   const room = app.room && p.rooms.find((r) => r.id === app.room);
   if (room) h += `<button class="chip back" data-c="unfocus">${ICON.back}House</button><span class="chip crumb">${esc(room.name)}</span><span class="ctx-sep"></span>`;
   const rulersChip = `<button class="chip" data-c="rulers" aria-pressed="${p.settings.showRulers !== false}">Rulers</button>`;
-  if (app.tool && app.view !== '3d') {
+  const onStyle = 'style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600"';
+  const pk = app.rulerPick && m.getItem(p, 'ru:' + app.rulerPick.id);
+  if (pk) {
+    const n = app.rulerPick.i, last = pk.pts.length - 1;
+    h += `<span class="chip" ${onStyle}>${n === 0 ? 'Start' : n === last ? 'End' : 'Point ' + (n + 1)} picked: drag it, or tap its new spot</span><button class="chip" data-c="pick-done">Done</button><span class="ctx-sep"></span>`;
+  }
+  if (app.tool) {
     const d = app.mdraft, n = d ? d.pts.length : 0;
     const on = 'style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600"';
-    if (app.tool === 'ruler') h += `<span class="chip" ${on}>${n ? 'Tap the end point' : 'Ruler on'}</span>${n ? '<button class="chip" data-c="draft-cancel">Cancel</button>' : ''}<button class="chip" data-c="tool-off">Done</button>`;
+    const holding = app.mstart && app.mstart.held;
+    if (app.tool === 'ruler') h += `<span class="chip" ${on}>${holding ? 'Drag to the end, then let go' : n ? 'Tap the end point' : 'Ruler on'}</span>${n ? '<button class="chip" data-c="draft-cancel">Cancel</button>' : ''}<button class="chip" data-c="tool-off">Done</button>`;
     else {
       let tot = 0;
-      for (let i = 1; i < n; i++) tot += m.dist(d.pts[i - 1].pt, d.pts[i].pt);
+      for (let i = 1; i < n; i++) tot += dist3(d.pts[i - 1].pt, d.pts[i].pt);
       h += `<span class="chip" ${on}>${n ? `${n} point${n > 1 ? 's' : ''}${n > 1 ? ' · ' + fmtFtIn(tot) : ''}` : 'Span: tap the first point'}</span>`;
       if (n) h += '<button class="chip" data-c="draft-undo">Undo point</button>';
       if (n >= 2) h += '<button class="chip" data-c="draft-finish" style="border-color:var(--ink);font-weight:600">Finish</button>';
@@ -365,7 +385,7 @@ function renderCtx() {
   } else {
     const d = app.ui.d3;
     if (!room) h += `<button class="chip" data-c="d3" data-v="shell" aria-pressed="${d.shell}">Siding</button><button class="chip" data-c="d3" data-v="roof" aria-pressed="${d.roof}">Roof</button>`;
-    h += `<button class="chip" data-c="d3" data-v="ceiling" aria-pressed="${d.ceiling}">Ceiling</button><button class="chip" data-c="d3" data-v="labels" aria-pressed="${d.labels}">Labels</button>`;
+    h += `<button class="chip" data-c="d3" data-v="dims" aria-pressed="${!!d.dims}">Sizes</button><button class="chip" data-c="d3" data-v="ceiling" aria-pressed="${d.ceiling}">Ceiling</button><button class="chip" data-c="d3" data-v="labels" aria-pressed="${d.labels}">Labels</button>`;
     h += `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip;
   }
   bar.innerHTML = h;
@@ -373,6 +393,7 @@ function renderCtx() {
   if (pr) bar.scrollLeft = Math.max(0, pr.offsetLeft - bar.clientWidth / 2 + pr.offsetWidth / 2);
 }
 
+app.renderCtx = () => renderCtx();
 function renderProgress() {
   const t = m.totals(app.p);
   $('#progNum').textContent = `${t.done}/${t.dims}`;
@@ -401,7 +422,6 @@ function positionFabs() {
     const b = $(id);
     b.classList.toggle('on', app.tool === t);
     b.setAttribute('aria-pressed', String(app.tool === t));
-    b.hidden = app.view === '3d';
   }
   $('#btnUndo').disabled = !app.undo.length;
   $('#btnRedo').disabled = !app.redo.length;
@@ -486,6 +506,7 @@ async function boot() {
     else if (c === 'draft-cancel') app.cancelDraft();
     else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
     else if (c === 'tool-off') app.setTool(null);
+    else if (c === 'pick-done') { app.rulerPick = null; app.render(); }
     else if (c === 'd3') { app.ui.d3[v] = !app.ui.d3[v]; app.render(); }
     else if (c === 'top') app.view3d && app.view3d.fit(true);
     else if (c === 'angle') app.view3d && app.view3d.fit(false);
@@ -510,6 +531,7 @@ async function boot() {
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.doRedo(); else app.doUndo(); }
     else if (e.key === 'Escape' && listsOpen()) closeLists();
     else if (e.key === 'l' && !mod) { if (listsOpen()) closeLists(); else openLists(); }
+    else if (e.key === 'Escape' && app.rulerPick) { app.rulerPick = null; app.render(); }
     else if (e.key === 'Escape') { if (app.mdraft) app.cancelDraft(); else if (app.tool) app.setTool(null); else if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
     else if (e.key === 'Enter' && app.mdraft) app.finishDraft();
     else if (e.key === 'r' && !mod) app.setTool('ruler');
@@ -526,6 +548,8 @@ async function boot() {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}').view; } catch (e) { return null; } })();
   app.setView(saved === 'elev' || saved === '3d' ? saved : 'plan');
   requestAnimationFrame(() => { app.planView.fitHouse(); app.render(); });
+  // a view keeps its scale and center when the screen turns or resizes
+  window.addEventListener('resize', () => { if (app.view === 'plan') app.planView.pz.apply(); else if (app.view === 'elev') app.elevView.pz.apply(); });
   persist();
   loadPhotos(app);
   setTimeout(cleanMedia, 5000);

@@ -5,7 +5,8 @@ import { parseLength, fmtFtIn, fmtDim, toEntry, fmtSigned } from '../js/measure.
 import * as m from '../js/model.js';
 import { applyUpdate, validateUpdate } from '../js/updates.js';
 import * as L from '../js/listmodel.js';
-import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler } from '../js/ruler.js';
+import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler, point3, legsOf, describeAnchor } from '../js/ruler.js';
+import { measureGuide } from '../js/guide.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -35,6 +36,7 @@ t('format dim', () => assert.equal(fmtDim(912), `76'-0"`));
 t('entry round trip', () => { for (const v of [75.625, 912, 0.0625, 11.9375, 360]) assert.equal(P(toEntry(v)), v); });
 t('signed', () => assert.equal(fmtSigned(-0.125), '−1/8"'));
 
+const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
 const seed = () => JSON.parse(readFileSync(new URL('../data/seed.json', import.meta.url)));
 
 t('seed: everything unverified', () => {
@@ -501,6 +503,85 @@ t('migrate gives old projects an empty list', () => {
   const p = seed(); delete p.lists;
   m.migrate(p);
   assert.deepEqual(p.lists, []);
+});
+
+/* ---------- where to measure, copy sizes, 3D rulers ---------- */
+t('every measurement has a place to show it', () => {
+  const p = m.migrate(seed());
+  const app = { p, scene: m.derive(p), room: null, view: 'plan', ui: { elevEdge: 0 } };
+  const refs = ['house', ...p.openings.map((o) => 'op:' + o.id), ...p.rooms.map((r) => 'rm:' + r.id), ...p.rooms.flatMap((r) => (r.features || []).map((f) => 'ft:' + f.id)), ...p.objects.filter((o) => o.track).map((o) => 'ob:' + o.id)];
+  let n = 0;
+  for (const ref of refs) for (const s of m.slots(p, ref)) {
+    const g = measureGuide(app, ref, s.key);
+    assert.ok(g, `${ref} ${s.key}`);
+    for (const l of g.lines) for (const q of l) assert.ok(q.every(Number.isFinite));
+    n++;
+  }
+  assert.ok(n > 500);
+  // a window's width is along its wall, from edge to edge; its sill is a height on a wall seen from inside
+  const o = app.scene.openings.find((x) => x.item.id === 'F3');
+  const w = measureGuide(app, 'op:F3', 'width');
+  assert.equal(w.view, 'plan'); assert.ok(near(m.dist(w.lines[0][0], w.lines[0][1]), o.w));
+  const sill = measureGuide(app, 'op:F3', 'sill');
+  assert.equal(sill.view, 'elev'); assert.ok(sill.ctx.room); assert.ok(near(sill.lines[0][1][1] - sill.lines[0][0][1], o.z0));
+  // on the outside elevation of its wall, the width is drawn there instead
+  const we = measureGuide(app, 'op:F3', 'width', { wall: o.wall });
+  assert.equal(we.view, 'elev'); assert.ok(near(Math.abs(we.lines[0][1][0] - we.lines[0][0][0]), o.w));
+  // a room wall is its own edge
+  const r = app.scene.rooms.find((x) => x.item.id === 'kit');
+  assert.ok(near(m.dist(...measureGuide(app, 'rm:kit', 'e1').lines[0]), r.g.edges[1].len));
+});
+t('copy sizes from the same window measured elsewhere', () => {
+  const p = m.migrate(seed());
+  m.setMeasure(p, 'op:F2', 'width', 35.5); m.setMeasure(p, 'op:F4', 'width', 35.5); m.setMeasure(p, 'op:L2', 'width', 29.75);
+  m.setMeasure(p, 'op:B1', 'width', 36);
+  const g = m.copySuggestions(p, 'op:F3', 'width');
+  assert.equal(g[0].v, 35.5); assert.deepEqual(g[0].names.sort(), ['F2', 'F4']);
+  assert.ok(!g.some((x) => x.names.includes('B4'))); // sliders are a different type
+  const sk = m.sameKind(p, 'op:F3');
+  assert.ok(sk.every((c) => c.it.type === 'window'));
+  assert.ok(sk[0].score >= sk[sk.length - 1].score);
+  assert.deepEqual(m.sizeKeys(p, 'rm:kit'), ['h']);
+  assert.ok(!m.sizeKeys(p, 'op:F3').includes('fromA'));
+  // ceiling heights of other rooms
+  m.setMeasure(p, 'rm:liv', 'h', 96);
+  assert.equal(m.copySuggestions(p, 'rm:kit', 'h')[0].v, 96);
+});
+t('3D ruler: floor corner to ceiling corner follows the room', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const r = sc.rooms.find((x) => x.item.id === 'liv');
+  const a = { rm: 'liv', e: 0, f: 0, za: { k: 'floor' } }, b = { rm: 'liv', e: 0, f: 0, za: { k: 'ceil', rm: 'liv' } };
+  const H = m.val(r.item.dims.h);
+  assert.deepEqual(point3(sc, b).map((v) => Math.round(v * 16) / 16), [...r.g.pts[0], H].map((v) => Math.round(v * 16) / 16));
+  p.rulers.push({ id: 'r3', kind: 'ruler', name: '', view: '3d', ctx: null, pts: [a, b], hidden: false });
+  const ru = m.getItem(p, 'ru:r3');
+  assert.ok(near(legsOf(rulerPts(sc, ru))[0].len, H));
+  let A = analyzeRuler(p, ru);
+  assert.equal(A.basis, 'estimate');
+  assert.ok(A.needs.some((n) => n.ref === 'rm:liv' && n.key === 'h'));
+  m.setMeasure(p, 'rm:liv', 'h', 97);
+  A = analyzeRuler(p, ru);
+  assert.ok(near(A.total, 97));
+  assert.ok(!A.needs.some((n) => n.key === 'h'));
+  // across the room: walls count too
+  ru.pts[1] = { rm: 'liv', e: 1, f: 1, za: { k: 'floor' } };
+  A = analyzeRuler(p, ru);
+  assert.ok(A.needs.some((n) => n.ref === 'rm:liv' && /^e\d/.test(n.key)));
+  assert.match(describeAnchor(p, { rm: 'liv', e: 0, f: 0, za: { k: 'ceil', rm: 'liv' } }), /ceiling/);
+  // a loose height with no attachment is flagged
+  ru.pts[1] = { x: 300, y: 250, z: 40 };
+  A = analyzeRuler(p, ru);
+  assert.equal(A.basis, 'sketch');
+});
+t('3D ruler on an item top and a window bottom', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const o = p.objects.find((x) => x.id === 'fx1');
+  const top = point3(sc, { ob: 'fx1', fu: 0.5, fv: 0.5, za: { k: 'obj', ob: 'fx1', side: 't' } });
+  assert.ok(near(top[2], (o.z || 0) + o.h));
+  const win = sc.openings.find((x) => x.item.id === 'F3');
+  assert.ok(near(point3(sc, { op: 'F3', s: 's', q: 'in', za: { k: 'hole', ref: 'op:F3', side: 'b' } })[2], win.z0));
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -3,7 +3,8 @@
 import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
-import { rulerPts, rulerSvg, snapMarker, snapPlan, draftSvg, toolDown, toolMove, toolUp, rulerBasis } from './ruler.js';
+import { dragRing, rulerPts, rulerSvg, snapMarker, snapPlan, draftSvg, toolDown, toolMove, toolUp, toolHold, toolTap, rulerBasis } from './ruler.js';
+import { measureGuide, guideSvg } from './guide.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
@@ -272,8 +273,8 @@ function planRulers(app, k, pal, sel, selPass) {
     if (ed && ed.res) { pts = pts.slice(); pts[ed.i] = ed.res.pt; }
     // every ruler shows which figures rest on unmeasured (plan) values
     const A = isSel && app.calc && app.calc.id === r.id ? app.calc : rulerBasis(app, r);
-    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null });
-    if (ed && ed.res) h += snapMarker(ed.res.pt, ed.res.lbl, k, pal);
+    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null, pick: isSel && app.rulerPick && app.rulerPick.id === r.id ? app.rulerPick.i : null });
+    if (ed && ed.res) h += dragRing(ed.res.pt, k, pal) + snapMarker(ed.res.pt, ed.res.lbl, k, pal);
   }
   if (selPass && app.view === 'plan') h += draftSvg(app, PLAN_AD, k, pal);
   return h;
@@ -482,9 +483,10 @@ export class PlanView {
     this.pz = new PanZoom(svg, {
       insets: () => app.insets(),
       onView: () => this.render(),
-      onTap: (e, t) => this.tap(t),
+      onTap: (e, t, w) => this.tap(t, w),
       onDoubleTap: (e, t, w) => this.dbl(t, w, e),
-      dragStart: (e, t, w) => this.dragStart(t, w),
+      dragStart: (e, t, w) => this.dragStart(t, w, e),
+      hold: (e, t, w) => { if (!toolHold(app, this.ad(), t, w)) return false; this.render(); app.renderCtx(); return true; },
       drag: (w) => this.drag(w),
       dragEnd: (w, cancel) => this.dragEnd(cancel),
       minS: 0.08, maxS: 30,
@@ -497,8 +499,9 @@ export class PlanView {
     this.pz.fit(bb, 62);
   }
   fitBox(bb, pad = 50) { this.pz.fit(bb, pad); }
-  tap(t) {
+  tap(t, w) {
     const app = this.app;
+    if (w && toolTap(app, this.ad(), t, w)) return;
     const dl = t.closest && t.closest('[data-dim]');
     if (dl) { const [ref, key] = dl.getAttribute('data-dim').split('|'); app.openDim(ref, key); return; }
     const it = t.closest && t.closest('[data-ref]');
@@ -511,6 +514,8 @@ export class PlanView {
     app.select(null);
   }
   dbl(t, w, e) {
+    // with a ruler tool on, a second quick tap is another point, not a zoom
+    if (this.app.tool || this.app.rulerPick) { this.tap(t, w); return; }
     const it = t.closest && t.closest('[data-ref]');
     const ref = it && it.getAttribute('data-ref');
     if (ref && ref.startsWith('rm:')) { this.app.focusRoom(ref.slice(3)); return; }
@@ -520,9 +525,9 @@ export class PlanView {
     const app = this.app, tol = 14 / this.pz.s;
     return { view: 'plan', ctx: () => null, toPt: (w) => w, toDisp: (q) => q, s: this.pz.s, snap: (pt, from) => snapPlan(app, pt, tol, from) };
   }
-  dragStart(t, w) {
+  dragStart(t, w, e) {
     const app = this.app;
-    if (toolDown(app, this.ad(), t, w)) return true;
+    if (toolDown(app, this.ad(), t, w, e)) return true;
     const it = t.closest && t.closest('[data-ref]');
     if (!it) return false;
     const ref = it.getAttribute('data-ref');
@@ -557,7 +562,10 @@ export class PlanView {
     if (!app.scene) return;
     const pal = palette(false);
     this.svg.style.background = pal.canvas;
-    this.svg.innerHTML = drawPlan(app, this.pz.s, pal);
+    let h = drawPlan(app, this.pz.s, pal);
+    // while a measurement is being typed, show exactly where it is taken
+    if (app.kp) { const g = measureGuide(app, app.kp.ref, app.kp.key); if (g && g.view === 'plan') h += guideSvg(g, 1 / this.pz.s, pal); }
+    this.svg.innerHTML = h;
     if (!this.svg.getAttribute('viewBox')) this.pz.apply();
   }
 }

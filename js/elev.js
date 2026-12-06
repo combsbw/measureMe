@@ -4,7 +4,8 @@ import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { palette, dimChain, dimState } from './plan.js';
-import { elevFrame, sameCtx, rulerSvg, snapMarker, snapElev, rulerPts, draftSvg, toolDown, toolMove, toolUp, rulerBasis } from './ruler.js';
+import { dragRing, elevFrame, sameCtx, rulerSvg, snapMarker, snapElev, rulerPts, draftSvg, toolDown, toolMove, toolUp, toolHold, toolTap, rulerBasis } from './ruler.js';
+import { measureGuide, guideSvg, guideCtxMatches } from './guide.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const FLIP = { back: true, right: true, front: false, left: false };
@@ -297,8 +298,8 @@ function elevRulers(app, k, pal) {
     if (ed && ed.res) pts[ed.i] = [ed.res.pt[0], -ed.res.pt[1]];
     // every ruler shows which figures rest on unmeasured (plan) values
     const A = isSel && app.calc && app.calc.id === r.id ? app.calc : rulerBasis(app, r);
-    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null });
-    if (ed && ed.res) h += snapMarker([ed.res.pt[0], -ed.res.pt[1]], ed.res.lbl, k, pal);
+    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null, pick: isSel && app.rulerPick && app.rulerPick.id === r.id ? app.rulerPick.i : null });
+    if (ed && ed.res) h += dragRing([ed.res.pt[0], -ed.res.pt[1]], k, pal) + snapMarker([ed.res.pt[0], -ed.res.pt[1]], ed.res.lbl, k, pal);
   }
   if (app.view === 'elev') h += draftSvg(app, { view: 'elev', ctx: () => ctx, toDisp: (q) => [q[0], -q[1]] }, k, pal);
   return h;
@@ -311,18 +312,20 @@ export class ElevView {
     this.svg = svg; this.app = app; this.key = null;
     this.pz = new PanZoom(svg, {
       insets: () => app.insets(), onView: () => this.render(),
-      onTap: (e, t) => this.tap(t), onDoubleTap: (e, t) => this.pz.zoomAt(2, e.clientX, e.clientY), minS: 0.05, maxS: 30,
-      dragStart: (e, t, w) => this.dragStart(t, w), drag: (w) => this.drag(w), dragEnd: (w, cancel) => this.dragEnd(cancel),
+      onTap: (e, t, w) => this.tap(t, w), onDoubleTap: (e, t, w) => { if (app.tool || app.rulerPick) this.tap(t, w); else this.pz.zoomAt(2, e.clientX, e.clientY); }, minS: 0.05, maxS: 30,
+      dragStart: (e, t, w) => this.dragStart(t, w, e), drag: (w) => this.drag(w), dragEnd: (w, cancel) => this.dragEnd(cancel),
+      hold: (e, t, w) => { if (!toolHold(app, this.ad(), t, w)) return false; this.render(); app.renderCtx(); return true; },
     });
   }
   ad() {
     const app = this.app, tol = 14 / this.pz.s;
     return { view: 'elev', ctx: () => elevCtx(app), toPt: (w) => [w[0], -w[1]], toDisp: (q) => [q[0], -q[1]], s: this.pz.s, snap: (pt, from) => snapElev(app, elevCtx(app), pt, tol, from) };
   }
-  dragStart(t, w) { return toolDown(this.app, this.ad(), t, w); }
+  dragStart(t, w, e) { return toolDown(this.app, this.ad(), t, w, e); }
   drag(w) { if (toolMove(this.app, this.ad(), w)) this.render(); }
   dragEnd(cancel) { toolUp(this.app, this.ad(), cancel); }
-  tap(t) {
+  tap(t, w) {
+    if (w && toolTap(this.app, this.ad(), t, w)) return;
     const dl = t.closest && t.closest('[data-dim]');
     if (dl) { const [ref, key] = dl.getAttribute('data-dim').split('|'); this.app.openDim(ref, key); return; }
     const it = t.closest && t.closest('[data-ref]');
@@ -336,6 +339,9 @@ export class ElevView {
     if (key !== this.key) { this.key = key; this.fit(); return; }
     const pal = palette(false);
     this.svg.style.background = pal.canvas;
-    this.svg.innerHTML = drawElev(this.app, this.pz.s, pal).h;
+    let h = drawElev(this.app, this.pz.s, pal).h;
+    const app = this.app;
+    if (app.kp) { const ctx = elevCtx(app), g = measureGuide(app, app.kp.ref, app.kp.key, ctx); if (guideCtxMatches(g, ctx)) h += guideSvg(g, 1 / this.pz.s, pal); }
+    this.svg.innerHTML = h;
   }
 }

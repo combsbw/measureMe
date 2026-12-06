@@ -3,7 +3,7 @@ import * as m from './model.js';
 import { fmtFtIn, fmtSigned, fmtIn } from './measure.js';
 import { rulerEnds, rulerWhere, describeAnchor, isAttached, sameCtx, analyzeRuler } from './ruler.js';
 import { openColorPicker } from './color.js';
-import { confirmModal } from './sheets.js';
+import { confirmModal, openCopySizes } from './sheets.js';
 import { spaceOfRef } from './lists.js';
 import { kids, progress, spaceName } from './listmodel.js';
 
@@ -61,6 +61,12 @@ function measureSection(app, ref, it) {
     const done = rows.filter((s) => s.req && m.isMeasured(it.dims[s.key])).length, need = rows.filter((s) => s.req).length;
     h += `<div class="sec"><h3>${esc(g)}<span>${need ? `${done}/${need}` : 'optional'}</span></h3>${rows.map((s) => mrow(app, ref, it, s)).join('')}</div>`;
   }
+  // the same window, door or cabinet measured elsewhere: copy its sizes in one go
+  const sk = m.sizeKeys(app.p, ref);
+  if (sk.length && !it.locked) {
+    const src = m.sameKind(app.p, ref).filter((c) => sk.some((k) => c.it.dims[k] && m.isMeasured(c.it.dims[k])));
+    if (src.length) h += `<div class="row-btns" style="margin:2px 0 12px"><button class="btn small" data-a="copy-sizes" data-ref="${esc(ref)}">Copy sizes from a matching ${esc(sameNoun(it))} <b class="cnt">${src.length}</b></button></div>`;
+  }
   const ck = m.checks(app.p, ref);
   if (ck.length) {
     h += `<div class="sec"><h3>Checks<span>tolerance ${fmtFtIn((app.p.settings && app.p.settings.tol) || 0.25)}</span></h3>` +
@@ -70,6 +76,11 @@ function measureSection(app, ref, it) {
   else if (st.state === 'complete') h += `<div class="lockbar"><p>All required measurements are in${st.fails ? `, but ${st.fails} check${st.fails > 1 ? 's are' : ' is'} out of tolerance` : ''}.</p><button class="btn small primary" data-a="lock" data-ref="${esc(ref)}">${LOCK} Lock in</button></div>`;
   else h += `<div class="lockbar"><p>${st.done} of ${st.total} measured. Lock-in needs all of them.</p><button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure next</button></div>`;
   return h;
+}
+
+export function sameNoun(it) {
+  if (it.kind === 'opening') return it.type === 'window' ? 'window' : 'door';
+  return { feature: 'door', room: 'room', object: 'item', structure: it.type || 'structure' }[it.kind] || 'item';
 }
 
 function swrow(app, ref, surf, label, value, extra = '') {
@@ -135,12 +146,12 @@ function needRow(app, n, nLegs) {
 function rulerSection(app, ref, r) {
   const E = rulerEnds(app, r);
   const A = app.calc && app.calc.id === r.id ? app.calc : analyzeRuler(app.p, r);
-  const plan = r.view === 'plan';
+  const plan = r.view === 'plan', d3 = r.view === '3d';
   const nLegs = E.legs.length;
   const [bl, bt] = BASIS[A.basis];
   const unv = A.basis !== 'verified';
   let h = `<div class="sec"><div class="calc-total${unv ? ' unv' : ''}"><b>${unv ? '≈ ' : ''}${fmtFtIn(E.total)}</b><span class="basis ${A.basis}">${bl}</span></div>
-    <p class="note">${fmtIn(E.total)} · ${nLegs > 1 ? `${nLegs} legs added up` : plan ? 'straight line on the plan' : 'on ' + esc(rulerWhere(app.p, r))}${nLegs > 1 ? ` · ${fmtFtIn(E.straight)} start to end in a straight line` : ''}</p>`;
+    <p class="note">${fmtIn(E.total)} · ${nLegs > 1 ? `${nLegs} legs added up` : plan ? 'straight line on the plan' : d3 ? 'straight line in 3D' : 'on ' + esc(rulerWhere(app.p, r))}${nLegs > 1 ? ` · ${fmtFtIn(E.straight)} start to end in a straight line` : ''}</p>`;
   // what is still needed, in plain words
   if (A.basis === 'verified') {
     h += `<div class="callout ok"><p>${bt}${A.planned.length ? ` It uses the planned spot of ${esc(A.planned.join(', '))}.` : ''}</p></div>`;
@@ -165,7 +176,8 @@ function rulerSection(app, ref, r) {
   } else {
     const comp = plan
       ? [['Along the house', Math.abs(E.dx)], ['Back to front', Math.abs(E.dy)]]
-      : [['Along the wall', Math.abs(E.dx)], ['Height difference', Math.abs(E.dy)]];
+      : d3 ? [['Across the floor', Math.hypot(E.dx, E.dy)], ['Height difference', Math.abs(E.dz)]]
+        : [['Along the wall', Math.abs(E.dx)], ['Height difference', Math.abs(E.dy)]];
     const ang = plan ? (((E.ang % 180) + 180) % 180) : Math.abs(E.ang);
     h += `<div class="fgrid" style="margin-top:8px">${comp.map(([l, v]) => `<div class="valbtn" style="cursor:default"><small>${l}</small>${fmtFtIn(v)}</div>`).join('')}<div class="valbtn" style="cursor:default"><small>Angle</small>${Math.round(ang * 10) / 10}°</div></div>`;
   }
@@ -175,19 +187,21 @@ function rulerSection(app, ref, r) {
     const loose = A.loose.includes(i);
     return `<div class="check${loose ? ' bad' : ''}"><span>${lbl(i)}<small>${loose ? 'Loose · drag it onto something real' : isAttached(an) ? LINK + ' Follows it when it moves' : 'Fixed point'}</small></span><b style="font-size:15px;font-family:var(--font);font-weight:600;text-align:right">${esc(describeAnchor(app.p, an))}</b></div>`;
   }).join('') + `<div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="ru-extend">Add points</button>${r.pts.length > 2 ? '<button class="btn small" data-a="ru-droplast">Remove last point</button>' : ''}</div>
-    <p class="note">Drag the round handles on the drawing to move a point. Points snap to walls, corners, windows, doors and items.</p></div>`;
+    <p class="note">Tap an end to pick it, then drag it or tap its new spot. Points snap to walls, corners, windows, doors and items.</p></div>`;
   if (A.measured.length) {
     h += `<details class="sec"><summary class="note">Based on ${A.measured.length} taped measurement${A.measured.length > 1 ? 's' : ''}</summary>` +
       A.measured.map((d) => `<div class="check"><span>${esc(d.name)}<small>${esc(d.label)}</small></span><b>${fmtFtIn(d.val)}</b></div>`).join('') + '</details>';
   }
   if (r.pts.length === 2) {
-    h += `<div class="sec"><h3>Straighten</h3><div class="chips">${plan
+    h += `<div class="sec"><h3>Straighten</h3><div class="chips">${d3
+      ? '<button class="chip" data-a="ru-straight" data-v="h">Level</button><button class="chip" data-a="ru-straight" data-v="v">Plumb (straight up)</button>'
+      : plan
       ? '<button class="chip" data-a="ru-straight" data-v="h">Along the house</button><button class="chip" data-a="ru-straight" data-v="v">Back to front</button>'
       : '<button class="chip" data-a="ru-straight" data-v="h">Level</button><button class="chip" data-a="ru-straight" data-v="v">Plumb (vertical)</button>'}</div></div>`;
   }
   h += `<div class="toggle"><span>Show on drawing</span><span class="switch"><input type="checkbox" data-a="ru-show" ${r.hidden ? '' : 'checked'}><i></i></span></div>
     <div class="row-btns" style="margin-top:10px">`;
-  const here = plan ? app.view === 'plan' : app.view === 'elev' && sameCtx(r.ctx, app.room ? { room: app.room, edge: app.ui.elevEdge || 0 } : { wall: app.ui.elevWall });
+  const here = plan ? app.view === 'plan' : d3 ? app.view === '3d' : app.view === 'elev' && sameCtx(r.ctx, app.room ? { room: app.room, edge: app.ui.elevEdge || 0 } : { wall: app.ui.elevWall });
   if (!here) h += `<button class="btn" data-a="ru-open">Show it</button>`;
   h += `<button class="btn danger" data-a="ru-del">Delete</button></div>`;
   return h;
@@ -240,6 +254,7 @@ export function openRulerView(app, ref) {
   const r = m.getItem(app.p, ref);
   if (!r) return;
   if (r.view === 'plan') { app.room = null; app.setView('plan'); app.select(ref, { fit: true }); return; }
+  if (r.view === '3d') { app.sel = ref; app.setView('3d'); return; }
   if (r.ctx.room != null) { app.room = r.ctx.room; app.ui.elevEdge = r.ctx.edge; } else { app.room = null; app.ui.elevWall = r.ctx.wall; }
   app.sel = ref;
   app.setView('elev');
@@ -317,6 +332,7 @@ export function bindInspector(app, el) {
     else if (a === 'unlock') app.unlock(ref);
     else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.isMeasured(m.getItem(p, ref).dims[s.key])); if (sl) app.openDim(ref, sl.key); }
     else if (a === 'focus') app.focusRoom(ref.slice(3));
+    else if (a === 'copy-sizes') openCopySizes(app, ref);
     else if (a === 'lists') app.openLists({ space: t.dataset.space || (ref && ref.startsWith('rm:') ? ref.slice(3) : spaceOfRef(ref)) });
     else if (a === 'note-add') { const it = m.getItem(p, ref); app.openLists({ space: t.dataset.space, add: true, ref: it && (it.kind === 'room' || it.kind === 'house') ? null : ref }); }
     else if (a === 'note-go') app.openLists({ space: t.dataset.space, focusId: t.dataset.id });
@@ -361,7 +377,10 @@ export function bindInspector(app, el) {
       const r = m.getItem(p, ref), E = rulerEnds(app, r), v = t.dataset.v;
       app.commit('Straighten ruler', (pp) => {
         const x = m.getItem(pp, ref), a = x.pts[0], b = x.pts[1];
-        if (x.view === 'plan') x.pts[1] = v === 'h' ? { x: E.b[0], y: E.a[1], lbl: 'Straightened' } : { x: E.a[0], y: E.b[1], lbl: 'Straightened' };
+        if (x.view === '3d') {
+          const P = ['x', 'y', 'hc', 'hw', 'f', 'op', 's', 'q', 'ft', 'rm', 'e', 'ob', 'fu', 'fv'], plan = (an) => Object.fromEntries(P.filter((k) => an[k] !== undefined).map((k) => [k, an[k]]));
+          x.pts[1] = v === 'h' ? Object.assign({}, b, { z: E.a[2], za: a.za || null, lbl: 'Level' }) : Object.assign(plan(a), { z: E.b[2], za: b.za || null, lbl: 'Plumb' });
+        } else if (x.view === 'plan') x.pts[1] = v === 'h' ? { x: E.b[0], y: E.a[1], lbl: 'Straightened' } : { x: E.a[0], y: E.b[1], lbl: 'Straightened' };
         // keep each axis tied to what it was tied to
         else x.pts[1] = v === 'h' ? { t: E.b[0], z: E.a[1], ta: b.ta || null, za: a.za || null, lbl: 'Level' } : { t: E.a[0], z: E.b[1], ta: a.ta || null, za: b.za || null, lbl: 'Plumb' };
       });

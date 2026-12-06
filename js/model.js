@@ -204,7 +204,7 @@ export function roomOfPoint(p, pt) {
   for (const r of p.rooms) { if (pointInPoly(pt, roomGeom(p, r, M).pts)) return r; }
   return null;
 }
-function objRoomBox(p, o) {
+export function objRoomBox(p, o) {
   const r = o.room ? p.rooms.find((x) => x.id === o.room) : null;
   if (r) return roomGeom(p, r).bbox;
   const M = houseM(p);
@@ -433,6 +433,51 @@ export function followRooms(p, fn, opt = {}) {
   syncTrimPlans(p);
   return res;
 }
+/* ---------------- repeated elements ---------------- */
+// Sizes (not positions) that can be copied between items that are the same element:
+// windows of one size, the same interior door, cabinets of one model, ceiling heights.
+export const SIZE_KEYS = { opening: ['width', 'height', 'sill', 'opW', 'opH', 'inW', 'inH'], feature: ['width', 'height'], room: ['h'], object: ['w', 'd', 'h', 'z'], structure: ['width', 'depth', 'height'] };
+export function sizeKeys(p, ref) {
+  const it = getItem(p, ref);
+  if (!it || !it.dims) return [];
+  return (SIZE_KEYS[it.kind] || []).filter((k) => it.dims[k]);
+}
+const near = (a, b) => a != null && b != null && Math.abs(a - b) < 0.13;
+// Other items of the same kind, best matches first: same schedule tag, same spec, same planned size.
+export function sameKind(p, ref) {
+  const it = getItem(p, ref);
+  if (!it || !it.dims) return [];
+  let pool = [];
+  if (it.kind === 'opening') pool = p.openings.filter((o) => o.type === it.type);
+  else if (it.kind === 'feature') pool = p.rooms.flatMap((r) => r.features || []);
+  else if (it.kind === 'room') pool = p.rooms;
+  else if (it.kind === 'object') pool = p.objects.filter((o) => o.track && o.dims && (o.cat || '') === (it.cat || ''));
+  else if (it.kind === 'structure') pool = p.structures.filter((o) => o.type === it.type);
+  const pw = (x, k) => x.dims && x.dims[k] ? x.dims[k].plan : null;
+  const wk = it.kind === 'object' ? 'w' : 'width', hk = it.kind === 'object' ? 'h' : it.kind === 'room' ? 'h' : 'height';
+  return pool.filter((o) => o !== it && o.dims).map((o) => {
+    let score = 0;
+    if (it.tag && o.tag === it.tag) score += 3;
+    if (it.spec && o.spec === it.spec) score += 2;
+    if (it.kind === 'feature' && o.type === it.type) score += 1;
+    if (near(pw(o, wk), pw(it, wk)) && (it.kind === 'room' || near(pw(o, hk), pw(it, hk)))) score += 2;
+    return { ref: refOf(o), it: o, score };
+  }).sort((a, b) => b.score - a.score || String(a.it.name).localeCompare(String(b.it.name)));
+}
+// Measured values of one key on matching items, grouped by value: [{ v, names, refs, score }]
+export function copySuggestions(p, ref, key, max = 4) {
+  const groups = [];
+  for (const c of sameKind(p, ref)) {
+    const d = c.it.dims[key];
+    if (!isMeasured(d)) continue;
+    const g = groups.find((x) => near(x.v, d.val));
+    const short = c.it.kind === 'opening' ? c.it.id : c.it.name;
+    if (g) { g.names.push(short); g.refs.push(c.ref); g.score = Math.max(g.score, c.score); }
+    else groups.push({ v: d.val, names: [short], refs: [c.ref], score: c.score });
+  }
+  return groups.sort((a, b) => b.score - a.score || b.refs.length - a.refs.length).slice(0, max);
+}
+
 export function setMeasure(p, ref, key, inches, note) {
   return followRooms(p, () => setMeasureRaw(p, ref, key, inches, note));
 }

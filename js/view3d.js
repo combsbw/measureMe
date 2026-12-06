@@ -3,10 +3,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import * as m from './model.js';
-import { rulerPts, elevFrame, rulerBasis } from './ruler.js';
+import { rulerPts, elevFrame, rulerBasis, planPoint, point3, heightOf, dist3 } from './ruler.js';
 import { fmtDim } from './measure.js';
 
 const col = (hex) => new THREE.Color(hex);
+// the floor-plan part of a 3D point (where it is, not how high)
+const PLAN_KEYS = ['x', 'y', 'hc', 'hw', 'f', 'op', 's', 'q', 'ft', 'rm', 'e', 'ob', 'fu', 'fv'];
+function planPart(an) { const o = {}; for (const k of PLAN_KEYS) if (an[k] !== undefined) o[k] = an[k]; return o; }
 
 function quadsGeometry(a, u, n, len, z0, z1, holes) {
   // Wall face from z0 to z1 with rectangular holes, as plain quads (no triangulation edge cases).
@@ -78,15 +81,17 @@ function trimPieces(e, holes, T) {
   return P;
 }
 
-function textSprite(text, color = '#15201A', bg = 'rgba(250,251,248,0.92)') {
+function textSprite(text, color = '#15201A', bg = 'rgba(250,251,248,0.92)', opt = {}) {
   const c = document.createElement('canvas');
   const x = c.getContext('2d');
   const fs = 44;
-  x.font = `600 ${fs}px Barlow, system-ui, sans-serif`;
+  const font = `${opt.italic ? 'italic ' : ''}${opt.bold ? 700 : 600} ${fs}px ${opt.cond ? 'Barlow Condensed, ' : ''}Barlow, system-ui, sans-serif`;
+  x.font = font;
   const w = Math.ceil(x.measureText(text).width) + 28;
   c.width = w; c.height = fs + 22;
-  x.font = `600 ${fs}px Barlow, system-ui, sans-serif`;
-  x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(0, 0, w, c.height, 14) : x.rect(0, 0, w, c.height); x.fill();
+  x.font = font;
+  x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(2, 2, w - 4, c.height - 4, 14) : x.rect(2, 2, w - 4, c.height - 4); x.fill();
+  if (opt.border) { x.strokeStyle = opt.border; x.lineWidth = 4; if (opt.dashed) x.setLineDash([12, 8]); x.stroke(); x.setLineDash([]); }
   x.fillStyle = color; x.textBaseline = 'middle'; x.fillText(text, 14, c.height / 2 + 2);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -124,6 +129,9 @@ export class View3D {
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.25));
     this.group = new THREE.Group();
     this.scene.add(this.group);
+    this.overlay = new THREE.Group(); // ruler being drawn, snap marker
+    this.scene.add(this.overlay);
+    this.ptrs = new Set();
     this.ray = new THREE.Raycaster();
     new ResizeObserver(() => this.resize()).observe(this.el);
     const cv = r.domElement;
@@ -136,9 +144,21 @@ export class View3D {
   resize() {
     const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.insKey = null;
+    this.applyInsets();
     this.draw();
+  }
+  // On a phone the details sheet covers the bottom of the view: center the picture in what is left.
+  applyInsets() {
+    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
+    const ins = Math.round(Math.min(this.app.insets().bottom, h * 0.5));
+    const key = `${w}x${h}:${ins}`;
+    if (key === this.insKey) return;
+    this.insKey = key;
+    this.ins = ins;
+    this.camera.aspect = w / (h + ins);
+    if (ins > 1) this.camera.setViewOffset(w, h + ins, 0, ins, w, h); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
   }
   draw() {
     if (!this.ready || this.el.hidden) return;
@@ -160,8 +180,10 @@ export class View3D {
   rebuild() {
     if (!this.ready) return;
     const app = this.app, p = app.p, sc = app.scene, M = sc.M, ui = app.ui.d3;
+    this.applyInsets();
     this.clear();
     this.pick = [];
+    this.snaps = []; this.ends = []; this.dimSprites = [];
     const G = this.group;
     const focus = app.room;
     const roomsShown = sc.rooms.filter((r) => !focus || r.item.id === focus);
@@ -227,7 +249,8 @@ export class View3D {
         if (ui.ceiling) {
           const cm = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.mat(m.resolveColor(p, r.finish && r.finish.ceiling, '#f6f5f1'), { side: THREE.BackSide }));
           cm.rotation.x = Math.PI / 2; cm.position.y = H;
-          G.add(cm);
+          cm.userData.ref = ref; cm.userData.ceil = true;
+          G.add(cm); this.pick.push(cm);
         }
       }
     }
@@ -330,7 +353,13 @@ export class View3D {
         if (!isSel && (r.hidden || p.settings.showRulers === false)) continue;
         let V;
         const raw = rulerPts(sc, r, app.dragTemp);
-        if (r.view === 'plan') {
+        const ed = app.rulerEdit && app.rulerEdit.id === r.id && app.rulerEdit.res ? app.rulerEdit : null;
+        if (r.view === '3d') {
+          if (ed && ed.res.pt.length === 3) raw[ed.i] = ed.res.pt;
+          if (focusRoom) { const c = raw.reduce((s2, q) => [s2[0] + q[0] / raw.length, s2[1] + q[1] / raw.length], [0, 0]); if (!m.pointInPoly(c, focusRoom.g.pts)) continue; }
+          V = raw.map((q) => new THREE.Vector3(q[0], q[2], q[1]));
+          V.forEach((v, i) => this.ends.push({ id: r.id, i, v }));
+        } else if (r.view === 'plan') {
           if (focusRoom) { const c = raw.reduce((s2, q) => [s2[0] + q[0] / raw.length, s2[1] + q[1] / raw.length], [0, 0]); if (!m.pointInPoly(c, focusRoom.g.pts)) continue; }
           V = raw.map((q) => new THREE.Vector3(q[0], 1.2, q[1]));
         } else {
@@ -363,7 +392,13 @@ export class View3D {
             G.add(sp);
           }
         }
-        for (const q of V) { const cap = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: col('#15201A') })); cap.position.copy(q); G.add(cap); }
+        const pick = isSel && app.rulerPick && app.rulerPick.id === r.id ? app.rulerPick.i : -1;
+        V.forEach((q, i) => {
+          const big = i === pick ? 3.6 : isSel && r.view === '3d' ? 2.4 : 1.6;
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(big, 14, 10), new THREE.MeshBasicMaterial({ color: col(i === pick ? selCol : isSel && r.view === '3d' ? '#FAFBF8' : '#15201A'), depthTest: i !== pick }));
+          cap.position.copy(q); cap.renderOrder = i === pick ? 12 : 0; G.add(cap);
+          if (isSel && r.view === '3d' && i !== pick) { const rim = new THREE.Mesh(new THREE.SphereGeometry(big + 0.5, 14, 10), new THREE.MeshBasicMaterial({ color: col(selCol), side: THREE.BackSide })); rim.position.copy(q); G.add(rim); }
+        });
         if (ui.labels && V.length >= 2) {
           const sp = textSprite((r.name ? r.name + ' · ' : '') + (V.length > 2 ? 'Total ' : '') + (unv() ? '≈ ' : '') + fmtDim(total), V.length > 2 ? '#F2C230' : '#1B1A10', V.length > 2 ? 'rgba(21,32,26,0.92)' : 'rgba(242,194,48,0.95)');
           if (V.length > 2) { sp.position.copy(V[V.length - 1]); sp.position.y += 12; } else { sp.position.copy(V[0]).add(V[1]).multiplyScalar(0.5); sp.position.y += 5; }
@@ -375,9 +410,249 @@ export class View3D {
       const r = roomsShown[0];
       if (r && ui.labels) { const sp = textSprite(r.item.name); sp.position.set(r.g.lp[0], m.val(r.item.dims.h) + 12, r.g.lp[1]); G.add(sp); }
     }
+    if (ui.dims) this.addDims(G, focus, roomsShown, selCol);
+    this.collectSnaps(focus, roomsShown, shell);
     const key = focus ? 'r:' + focus : 'house';
     if (this.framed !== key) { this.framed = key; this.fit(); }
+    this.drawOverlay();
+  }
+
+  /* ---------- room sizes ---------- */
+  addDims(G, focus, roomsShown, selCol) {
+    const app = this.app, p = app.p, sc = app.scene, M = sc.M;
+    const V3 = (x, y, z) => new THREE.Vector3(x, z, y);
+    const lm = new THREE.LineBasicMaterial({ color: col('#15201A'), depthTest: false, transparent: true, opacity: 0.85 });
+    const line = (a, b) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), lm); l.renderOrder = 8; G.add(l); };
+    const dim = (a, b, tick, ref, key, prefix = '') => {
+      line(a, b);
+      for (const q of [a, b]) line(q.clone().addScaledVector(tick, -4), q.clone().addScaledVector(tick, 4));
+      const it = m.getItem(p, ref), d = it && it.dims && it.dims[key];
+      const measured = d && m.isMeasured(d), active = app.kp && app.kp.ref === ref && app.kp.key === key;
+      const v = a.distanceTo(b);
+      const sp = textSprite(`${prefix}${measured ? '' : '≈ '}${fmtDim(v)}`, active ? '#1B1A10' : '#15201A', active ? selCol : measured ? 'rgba(250,251,248,0.95)' : 'rgba(250,251,248,0.88)',
+        { italic: !measured, cond: true, bold: true, border: active ? '#15201A' : measured ? 'rgba(21,32,26,0.55)' : 'rgba(154,91,0,0.9)', dashed: !measured });
+      sp.position.copy(a).add(b).multiplyScalar(0.5);
+      sp.userData.dim = ref + '|' + key;
+      G.add(sp); this.dimSprites.push(sp);
+    };
+    if (focus) {
+      const r = roomsShown[0];
+      if (!r) return;
+      const { g, item } = r, H = m.val(item.dims.h);
+      for (const e of g.edges) {
+        if (e.type === 'open') continue;
+        const off = 10, a = [e.a[0] + e.n[0] * off, e.a[1] + e.n[1] * off], b = [e.b[0] + e.n[0] * off, e.b[1] + e.n[1] * off];
+        dim(V3(a[0], a[1], 1.5), V3(b[0], b[1], 1.5), V3(e.n[0], e.n[1], 0), 'rm:' + item.id, 'e' + e.i);
+      }
+      const e = g.edges.filter((x) => x.type !== 'open').sort((x, y) => y.len - x.len)[0];
+      if (e) {
+        const c = [e.a[0] + (e.n[0] + e.u[0]) * 14, e.a[1] + (e.n[1] + e.u[1]) * 14];
+        dim(V3(c[0], c[1], 0), V3(c[0], c[1], H), V3(e.u[0], e.u[1], 0), 'rm:' + item.id, 'h', 'Ceiling ');
+      }
+      return;
+    }
+    for (const w of m.WALL_ORDER) {
+      const W = m.WALLS[w], o = m.OUT[w], A = M.corner(W.a), B = M.corner(W.b), off = 36;
+      dim(V3(A[0] + o[0] * off, A[1] + o[1] * off, 0), V3(B[0] + o[0] * off, B[1] + o[1] * off, 0), V3(o[0], o[1], 0), 'house', w);
+    }
+    const D = M.corner('D');
+    dim(V3(D[0] - 30, D[1] + 30, 0), V3(D[0] - 30, D[1] + 30, M.wallH), V3(1, 0, 0), 'house', 'wallH', 'Wall ');
+    // each room's size at its middle (rectangles), or its floor area
+    for (const { item: r, g } of roomsShown) {
+      const square = g.edges.every((e) => Math.abs(e.u[0]) < 1e-6 || Math.abs(e.u[1]) < 1e-6) && g.pts.length === 4;
+      const all = r.edges.every((e, i) => e.type === 'open' || m.isMeasured(r.dims['e' + i]));
+      const bw = g.bbox[2] - g.bbox[0], bh = g.bbox[3] - g.bbox[1];
+      const txt = square ? `${fmtDim(bw)} × ${fmtDim(bh)}` : `${Math.round(g.area / 144)} sq ft`;
+      const sp = textSprite((all ? '' : '≈ ') + txt, '#15201A', 'rgba(250,251,248,0.85)', { italic: !all, cond: true });
+      sp.position.set(g.lp[0], 3, g.lp[1] + 14);
+      G.add(sp);
+    }
+  }
+
+  /* ---------- ruler points in 3D ---------- */
+  // Corners worth snapping to, for what is on screen: room corners at floor and ceiling,
+  // window and door corners, item corners, and the house corners from outside.
+  collectSnaps(focus, roomsShown, shell) {
+    const app = this.app, p = app.p, sc = app.scene, M = sc.M;
+    const S = (q, z, an, lbl) => this.snaps.push({ v: new THREE.Vector3(q[0], z, q[1]), an: Object.assign({}, an, { x: q[0], y: q[1], z, lbl }), lbl });
+    for (const { item: r, g } of roomsShown) {
+      const H = m.val(r.dims.h);
+      g.pts.forEach((q, i) => {
+        S(q, 0, { rm: r.id, e: i, f: 0, za: { k: 'floor' } }, `${r.name} corner ${i + 1}, floor`);
+        S(q, H, { rm: r.id, e: i, f: 0, za: { k: 'ceil', rm: r.id } }, `${r.name} corner ${i + 1}, ceiling`);
+      });
+      for (const e of g.edges) {
+        if (e.type === 'open') continue;
+        for (const h of m.holesOnEdge(sc, e, M.ext)) {
+          const it = m.getItem(p, h.ref);
+          if (!it) continue;
+          const ends = h.ref.startsWith('op:') ? [['s', { op: it.id, s: 's', q: 'in' }], ['e', { op: it.id, s: 'e', q: 'in' }]] : [['s', { ft: it.id, s: 's' }], ['e', { ft: it.id, s: 'e' }]];
+          for (const t of [h.t0, h.t1]) {
+            const q = [e.a[0] + e.u[0] * t, e.a[1] + e.u[1] * t];
+            // the opening's own edge nearest this corner, so the point follows the opening
+            const [, an] = ends.slice().sort((x, y) => m.dist(planPoint(sc, x[1]), q) - m.dist(planPoint(sc, y[1]), q))[0];
+            const pq = planPoint(sc, an);
+            for (const [z, side] of [[h.z0, 'b'], [h.z1, 't']]) S(pq, z, Object.assign({}, an, { za: { k: 'hole', ref: h.ref, side } }), `${it.name}, ${side === 't' ? 'top' : 'bottom'} corner`);
+          }
+        }
+      }
+    }
+    for (const so of sc.objects) {
+      const o = so.item;
+      if (focus && o.room !== focus) continue;
+      for (const [fu, fv] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+        const q = planPoint(sc, { ob: o.id, fu, fv });
+        for (const side of ['b', 't']) S(q, side === 't' ? (o.z || 0) + o.h : o.z || 0, { ob: o.id, fu, fv, za: { k: 'obj', ob: o.id, side } }, `${o.name}, ${side === 't' ? 'top' : 'bottom'} corner`);
+      }
+    }
+    if (shell) {
+      for (const c of ['A', 'B', 'C', 'D']) {
+        const q = M.corner(c);
+        S(q, -M.floorH, { hc: c, za: { k: 'grade' } }, `Corner ${c}, grade`);
+        S(q, 0, { hc: c, za: { k: 'floor' } }, `Corner ${c}, floor line`);
+        S(q, M.wallH, { hc: c, za: { k: 'eave' } }, `Corner ${c}, eave`);
+      }
+      for (const o of sc.openings) for (const s2 of ['s', 'e']) {
+        const an = { op: o.item.id, s: s2, q: 'out' }, q = planPoint(sc, an);
+        for (const [z, side] of [[o.z0, 'b'], [o.z1, 't']]) S(q, z, Object.assign({}, an, { za: { k: 'hole', ref: o.ref, side } }), `${o.item.name}, outside ${side === 't' ? 'top' : 'bottom'} corner`);
+      }
+    }
+  }
+  toScreen(v) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const q = v.clone().project(this.camera);
+    return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height, behind: q.z > 1 };
+  }
+  rayAt(cx, cy) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), this.camera);
+  }
+  surfaceAt(cx, cy) {
+    this.rayAt(cx, cy);
+    return this.ray.intersectObjects(this.pick || [], false).find((h) => !String(h.object.userData.ref || '').startsWith('ru:')) || null;
+  }
+  // A point under the finger: a nearby corner first, else the surface it is on.
+  snap3(cx, cy, from) {
+    const surf = this.surfaceAt(cx, cy);
+    let best = null;
+    for (const c of this.snaps || []) {
+      const sp = this.toScreen(c.v);
+      if (sp.behind) continue;
+      const d = Math.hypot(sp.x - cx, sp.y - cy);
+      if (d > 22 || (best && d >= best.d)) continue;
+      if (surf && this.camera.position.distanceTo(c.v) > surf.distance + 4) continue; // hidden behind something
+      best = { d, c };
+    }
+    let res;
+    if (best) res = { pt: [best.c.v.x, best.c.v.z, best.c.v.y], an: Object.assign({}, best.c.an), lbl: best.c.lbl, kind: 'point' };
+    else if (surf) res = this.surfaceAnchor(surf);
+    else return null;
+    if (from && res.kind !== 'point') {
+      const dxy = Math.hypot(res.pt[0] - from.pt[0], res.pt[1] - from.pt[1]), dz = Math.abs(res.pt[2] - from.pt[2]);
+      if (dxy < 3 && dz > 3) {
+        const an = Object.assign(planPart(from.an), { z: res.pt[2], za: res.an.za || null, lbl: 'Plumb' });
+        res = { pt: [from.pt[0], from.pt[1], res.pt[2]], an, lbl: 'Plumb', kind: 'axis' };
+      } else if (dz < 1.5 && dxy > 3) {
+        const lbl = (res.lbl ? res.lbl + ', ' : '') + 'level';
+        res = { pt: [res.pt[0], res.pt[1], from.pt[2]], an: Object.assign({}, res.an, { z: from.pt[2], za: from.an.za || null, lbl }), lbl, kind: 'axis' };
+      }
+    }
+    return res;
+  }
+  surfaceAnchor(hit) {
+    const app = this.app, sc = app.scene, p = app.p, P = hit.point;
+    const x = P.x, y = P.z, z = P.y, ref = String(hit.object.userData.ref || '');
+    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    let an = { x, y, z }, lbl = '';
+    if (ref.startsWith('rm:')) {
+      const r = sc.rooms.find((q) => q.ref === ref);
+      const nm = r ? r.item.name : 'Room';
+      if (hit.object.userData.ceil) { an.za = { k: 'ceil', rm: ref.slice(3) }; lbl = nm + ' ceiling'; }
+      else if (Math.abs(n.y) > 0.7) { an.z = 0; an.za = { k: 'floor' }; lbl = nm + ' floor'; }
+      else if (r) {
+        let best = null;
+        for (const e of r.g.edges) {
+          const t = clamp((x - e.a[0]) * e.u[0] + (y - e.a[1]) * e.u[1], 0, e.len);
+          const d = Math.hypot(e.a[0] + e.u[0] * t - x, e.a[1] + e.u[1] * t - y);
+          if (!best || d < best.d) best = { d, e, t };
+        }
+        an = { rm: r.item.id, e: best.e.i, f: best.t / best.e.len, x, y, z };
+        lbl = `${nm} wall ${best.e.i + 1}`;
+      }
+    } else if (ref.startsWith('ob:')) {
+      const o = m.getItem(p, ref);
+      if (o) {
+        const a = ((o.rot || 0) * Math.PI) / 180, c = Math.cos(a), s2 = Math.sin(a), dx = x - o.x, dy = y - o.y;
+        const fu = clamp((dx * c + dy * s2) / o.w, -0.5, 0.5), fv = clamp((-dx * s2 + dy * c) / o.d, -0.5, 0.5);
+        const z0 = o.z || 0, z1 = z0 + o.h;
+        an = { ob: o.id, fu, fv, x, y, z };
+        lbl = o.name;
+        if (Math.abs(z - z1) < 0.8) { an.z = z1; an.za = { k: 'obj', ob: o.id, side: 't' }; lbl += ', top'; }
+        else if (Math.abs(z - z0) < 0.8) { an.z = z0; an.za = { k: 'obj', ob: o.id, side: 'b' }; lbl += ', bottom'; }
+      }
+    } else if (ref === 'house') {
+      const M = sc.M;
+      let best = null;
+      for (const w of m.WALL_ORDER) {
+        const W = m.WALLS[w], A = M.corner(W.a), B = M.corner(W.b), L = m.dist(A, B), u = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+        const t = clamp((x - A[0]) * u[0] + (y - A[1]) * u[1], 0, L), d = Math.hypot(A[0] + u[0] * t - x, A[1] + u[1] * t - y);
+        if (!best || d < best.d) best = { d, w, f: t / L, W };
+      }
+      an = { hw: best.w, f: best.f, x, y, z };
+      lbl = 'Outside of ' + best.W.name.toLowerCase();
+    }
+    const q = planPoint(sc, an);
+    const h = heightOf(sc, an);
+    an.lbl = lbl;
+    return { pt: [q[0], q[1], h], an, lbl, kind: 'surface' };
+  }
+  endAt(cx, cy) {
+    let best = null;
+    for (const e of this.ends || []) {
+      const sp = this.toScreen(e.v);
+      if (sp.behind) continue;
+      const d = Math.hypot(sp.x - cx, sp.y - cy);
+      if (d < 24 && (!best || d < best.d)) best = { d, id: e.id, i: e.i };
+    }
+    return best;
+  }
+  draft() { const d = this.app.mdraft; return d && d.view === '3d' ? d : null; }
+  // the ruler being drawn: points, the leg under the finger, and what it snapped to
+  drawOverlay() {
+    const O = this.overlay;
+    O.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    O.clear();
+    const app = this.app, d = this.draft(), pv = this.preview;
+    const res = d ? d.pts.slice() : [];
+    if (pv && !res.length) res.push(pv.from);
+    if (pv) res.push(pv.res);
+    const V = res.map((r) => new THREE.Vector3(r.pt[0], r.pt[2], r.pt[1]));
+    const sel = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim() || '#DB540D';
+    for (let i = 1; i < V.length; i++) {
+      const A = V[i - 1], B = V[i], len = A.distanceTo(B);
+      if (len < 0.1) continue;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, len, 8), new THREE.MeshBasicMaterial({ color: col('#F2C230'), depthTest: false, transparent: true, opacity: 0.9 }));
+      rod.position.copy(A).add(B).multiplyScalar(0.5);
+      rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+      rod.renderOrder = 11; O.add(rod);
+      const sp = textSprite(fmtDim(len), '#1B1A10', 'rgba(242,194,48,0.96)', { bold: true, cond: true, border: '#15201A' });
+      sp.position.copy(A).add(B).multiplyScalar(0.5); sp.position.y += 4; sp.renderOrder = 13; O.add(sp);
+    }
+    V.forEach((v) => { const b = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 10), new THREE.MeshBasicMaterial({ color: col(sel), depthTest: false })); b.position.copy(v); b.renderOrder = 12; O.add(b); });
+    const cur = pv ? pv.res : this.holdStart || null;
+    if (cur) {
+      const v = new THREE.Vector3(cur.pt[0], cur.pt[2], cur.pt[1]);
+      const ring = new THREE.Mesh(new THREE.SphereGeometry(5, 18, 12), new THREE.MeshBasicMaterial({ color: col(sel), transparent: true, opacity: 0.25, depthTest: false }));
+      ring.position.copy(v); ring.renderOrder = 11; O.add(ring);
+      const txt = this.holdStart && !pv ? 'Start' + (cur.lbl ? ' · ' + cur.lbl : '') + ' · now drag' : cur.lbl;
+      if (txt) { const sp = textSprite(txt, '#15201A', 'rgba(250,251,248,0.95)', { border: sel }); sp.position.copy(v); sp.position.y += 9; sp.renderOrder = 13; O.add(sp); }
+    }
     this.draw();
+  }
+  neighbor(r, i) {
+    const nb = i > 0 ? i - 1 : r.pts.length > 1 ? 1 : null;
+    return nb == null ? null : { pt: point3(this.app.scene, r.pts[nb]), an: r.pts[nb] };
   }
   bounds() {
     const sc = this.app.scene;
@@ -392,8 +667,9 @@ export class View3D {
     const { bb, h } = this.bounds();
     const cx = (bb[0] + bb[2]) / 2, cz = (bb[1] + bb[3]) / 2;
     const rad = Math.hypot(bb[2] - bb[0], bb[3] - bb[1], h) / 2;
-    const vf = (this.camera.fov * Math.PI) / 360;
-    const half = Math.min(vf, Math.atan(Math.tan(vf) * this.camera.aspect));
+    this.applyInsets();
+    const vf = (this.camera.fov * Math.PI) / 360, hh = this.el.clientHeight || 1, ins = this.ins || 0;
+    const half = Math.min(Math.atan((Math.tan(vf) * (hh - ins)) / (hh + ins)), Math.atan(Math.tan(vf) * this.camera.aspect));
     const dist = (rad / Math.sin(half)) * (this.app.room ? 0.9 : 0.8);
     const dir = top ? new THREE.Vector3(0, 1, 0.0001) : new THREE.Vector3(-0.35, 0.9, 0.75).normalize();
     this.controls.target.set(cx, this.app.room ? h * 0.3 : 0, cz);
@@ -416,10 +692,26 @@ export class View3D {
     const pt = new THREE.Vector3();
     return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), pt) ? pt : null;
   }
+  /* ---------- gestures ----------
+     Tool off: tap selects, double tap opens a room, drag the selected item to move it.
+     Ruler or span on: tap adds a point (it snaps), press and hold then drag draws a whole ruler,
+     a quick drag still turns the view. Any 3D ruler: tap an end to pick it, then drag it
+     or tap where it should go. Tap a size label to measure it. */
   down(e) {
-    this.start = { x: e.clientX, y: e.clientY, t: performance.now() };
     const app = this.app;
-    if (app.sel && app.sel.startsWith('ob:') && e.isPrimary) {
+    this.ptrs.add(e.pointerId);
+    clearTimeout(this.holdT);
+    if (this.ptrs.size > 1) { this.cancelDraw(); return; }
+    this.start = { x: e.clientX, y: e.clientY, t: performance.now(), cam: this.camera.position.clone(), tgt: this.controls.target.clone(), moved: false };
+    // the selected 3D ruler's ends can be dragged
+    const end = this.endAt(e.clientX, e.clientY);
+    if (end && app.sel === 'ru:' + end.id) {
+      this.editEnd = { id: end.id, i: end.i, moved: false };
+      this.controls.enabled = false;
+      this.renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!app.tool && app.sel && app.sel.startsWith('ob:') && e.isPrimary) {
       const h = this.hit(e);
       if (h && h.object.userData.ref === app.sel) {
         const o = m.getItem(app.p, app.sel);
@@ -432,34 +724,160 @@ export class View3D {
           }
         }
       }
+      return;
+    }
+    if (app.tool === 'ruler' || app.tool === 'span') {
+      const st = this.start;
+      this.holdT = setTimeout(() => this.holdFire(st, e.pointerId), 380);
+    }
+  }
+  holdFire(st, pid) {
+    if (this.start !== st || st.moved || this.ptrs.size !== 1) return;
+    const app = this.app, d = this.draft();
+    const last = d && d.pts.length ? d.pts[d.pts.length - 1] : null;
+    // undo the bit of turning that happened while the finger settled
+    this.camera.position.copy(st.cam); this.controls.target.copy(st.tgt); this.controls.update();
+    const res = this.snap3(st.x, st.y, last);
+    if (!res) return;
+    this.controls.enabled = false;
+    try { this.renderer.domElement.setPointerCapture(pid); } catch (er) { /* already released */ }
+    this.drawing = { from: last || res, start: res };
+    this.holdStart = res;
+    app.mstart = { held: true, view: '3d' };
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) { /* not allowed */ }
+    app.renderCtx();
+    this.drawOverlay();
+  }
+  cancelDraw() {
+    clearTimeout(this.holdT);
+    if (this.drawing || this.editEnd) {
+      this.drawing = null; this.holdStart = null; this.preview = null; this.editEnd = null;
+      this.app.mstart = null; this.app.rulerEdit = null;
+      this.controls.enabled = true;
+      this.app.render();
     }
   }
   move(e) {
+    if (this.start && !this.start.moved && Math.hypot(e.clientX - this.start.x, e.clientY - this.start.y) > 7) { this.start.moved = true; if (!this.drawing) clearTimeout(this.holdT); }
+    const app = this.app;
+    if (this.editEnd) {
+      if (!this.start.moved) return;
+      const r = m.getItem(app.p, 'ru:' + this.editEnd.id);
+      if (!r) return;
+      const res = this.snap3(e.clientX, e.clientY, this.neighbor(r, this.editEnd.i));
+      if (!res) return;
+      this.editEnd.moved = true;
+      app.rulerEdit = { id: r.id, i: this.editEnd.i, res };
+      this.preview = null; this.holdStart = null;
+      this.rebuild();
+      this.showLabel(res);
+      return;
+    }
+    if (this.drawing) {
+      const res = this.snap3(e.clientX, e.clientY, this.drawing.from);
+      if (res) { this.preview = { from: this.drawing.from, res }; this.drawOverlay(); }
+      return;
+    }
     if (!this.dragO) return;
     const { o, dx, dy } = this.dragO;
     const fp = this.floorPoint(e, o.z || 0);
     if (!fp) return;
-    const app = this.app;
     const r = app.p.settings.snap !== false ? m.snapObject(app.p, app.scene, o, fp.x + dx, fp.z + dy, { grid: app.p.settings.grid || 0, tol: 3 }) : { x: fp.x + dx, y: fp.z + dy, guides: [] };
     app.dragTemp = { id: o.id, x: r.x, y: r.y, guides: r.guides };
     this.rebuild();
   }
+  // what a dragged end snapped to, shown beside it
+  showLabel(res) {
+    if (!res.lbl) return;
+    const sel = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim() || '#DB540D';
+    const sp = textSprite(res.lbl, '#15201A', 'rgba(250,251,248,0.95)', { border: sel });
+    sp.position.set(res.pt[0], res.pt[2] + 9, res.pt[1]); sp.renderOrder = 13;
+    this.overlay.add(sp);
+    this.draw();
+  }
   up(e, cancel) {
+    const app = this.app;
+    this.ptrs.delete(e.pointerId);
+    clearTimeout(this.holdT);
+    if (this.editEnd) {
+      const ed = this.editEnd; this.editEnd = null; this.controls.enabled = true;
+      const live = app.rulerEdit; app.rulerEdit = null;
+      if (ed.moved && live && live.res && !cancel) {
+        app.commit('Move ruler point', (p) => { m.getItem(p, 'ru:' + ed.id).pts[ed.i] = live.res.an; });
+        app.rulerPick = { id: ed.id, i: ed.i };
+        app.render();
+      } else {
+        if (!cancel) app.rulerPick = app.rulerPick && app.rulerPick.id === ed.id && app.rulerPick.i === ed.i ? null : { id: ed.id, i: ed.i };
+        app.render();
+      }
+      return;
+    }
+    if (this.drawing) {
+      const dr = this.drawing, pv = this.preview;
+      this.drawing = null; this.holdStart = null; this.preview = null; app.mstart = null;
+      this.controls.enabled = true;
+      if (cancel) { app.render(); return; }
+      const d = this.draft() || (app.mdraft = { view: '3d', ctx: null, pts: [] });
+      if (pv && dist3(pv.res.pt, dr.start.pt) > 0.5) { if (!d.pts.length) d.pts.push(dr.start); d.pts.push(pv.res); }
+      else d.pts.push(dr.start);
+      this.afterPoint();
+      return;
+    }
     if (this.dragO) {
-      const d = this.app.dragTemp;
-      this.dragO = null; this.controls.enabled = true; this.app.dragTemp = null;
-      if (d && !cancel) this.app.moveObject(d.id, d.x, d.y); else this.rebuild();
+      const d = app.dragTemp;
+      this.dragO = null; this.controls.enabled = true; app.dragTemp = null;
+      if (d && !cancel) app.moveObject(d.id, d.x, d.y); else this.rebuild();
       return;
     }
     if (!this.start || cancel) return;
     const moved = Math.hypot(e.clientX - this.start.x, e.clientY - this.start.y);
     if (moved > 6 || performance.now() - this.start.t > 600) return;
+    if (this.tapTools(e.clientX, e.clientY)) return;
+    // a size label: measure it
+    this.rayAt(e.clientX, e.clientY);
+    const lab = this.ray.intersectObjects(this.dimSprites || [], false)[0];
+    if (lab) { const [ref, key] = lab.object.userData.dim.split('|'); app.openDim(ref, key); return; }
     const h = this.hit(e);
     const now = performance.now();
     const ref = h ? h.object.userData.ref : null;
-    if (this.lastTap && now - this.lastTap.t < 320 && ref && ref.startsWith('rm:')) { this.lastTap = null; this.app.focusRoom(ref.slice(3)); return; }
+    if (this.lastTap && now - this.lastTap.t < 320 && ref && ref.startsWith('rm:')) { this.lastTap = null; app.focusRoom(ref.slice(3)); return; }
     this.lastTap = { t: now };
-    this.app.select(ref || null, { keepView: true });
+    app.select(ref || null, { keepView: true });
+  }
+  tapTools(cx, cy) {
+    const app = this.app, tool = app.tool === 'ruler' || app.tool === 'span';
+    const d = this.draft();
+    const end = this.endAt(cx, cy);
+    if (end && !(tool && d && d.pts.length)) { app.rulerPick = { id: end.id, i: end.i }; app.select('ru:' + end.id, { keepView: true }); return true; }
+    const pk = app.rulerPick;
+    if (pk) {
+      const r = m.getItem(app.p, 'ru:' + pk.id);
+      if (r && r.view === '3d') {
+        const res = this.snap3(cx, cy, this.neighbor(r, pk.i));
+        if (res) { app.commit('Move ruler point', (p) => { m.getItem(p, 'ru:' + pk.id).pts[pk.i] = res.an; }); if (res.lbl) app.toast('Point moved to ' + res.lbl); }
+        return true;
+      }
+      app.rulerPick = null;
+    }
+    if (!tool) return false;
+    const last = d && d.pts.length ? d.pts[d.pts.length - 1] : null;
+    if (!last && app.tool === 'ruler') {
+      this.rayAt(cx, cy);
+      const h = this.ray.intersectObjects(this.pick || [], false)[0];
+      const ref = h && String(h.object.userData.ref || '');
+      if (ref && ref.startsWith('ru:')) { app.select(ref, { keepView: true }); return true; }
+    }
+    const res = this.snap3(cx, cy, last);
+    if (!res) { app.toast('Tap a floor, wall, ceiling, window or item'); return true; }
+    if (last && dist3(last.pt, res.pt) < 1) { if (app.tool === 'span' && d.pts.length >= 2) app.finishDraft(); return true; }
+    (d || (app.mdraft = { view: '3d', ctx: null, pts: [] })).pts.push(res);
+    this.afterPoint();
+    return true;
+  }
+  afterPoint() {
+    const app = this.app, d = this.draft();
+    if (app.tool === 'ruler' && d && d.pts.length >= 2) { app.finishDraft(); return; }
+    app.render();
   }
   png() {
     this.draw();

@@ -11,10 +11,21 @@ export class PanZoom {
     el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  size() { const r = this.el.getBoundingClientRect(); return { w: r.width || 1, h: r.height || 1, r }; }
+  // A hidden view measures 0 x 0. Fitting or zooming against that gave a view 1 px wide,
+  // zoomed far into one spot. So remember the last real size, and hold fits until shown.
+  size() {
+    const r = this.el.getBoundingClientRect();
+    if (r.width > 2 && r.height > 2) { this.last = { w: r.width, h: r.height }; return { w: r.width, h: r.height, r, ok: true }; }
+    return { w: (this.last && this.last.w) || 800, h: (this.last && this.last.h) || 600, r, ok: false };
+  }
+  // call when the view becomes visible again
+  shown() {
+    if (this.pendingFit) { const [bb, pad] = this.pendingFit; this.fit(bb, pad); } else this.apply();
+  }
   insets() { return (this.o.insets && this.o.insets()) || { top: 0, bottom: 0 }; }
   apply() {
-    const { w, h } = this.size();
+    const { w, h, ok } = this.size();
+    if (!ok) return;
     this.el.setAttribute('viewBox', `${this.cx - w / 2 / this.s} ${this.cy - h / 2 / this.s} ${w / this.s} ${h / this.s}`);
   }
   // visible world box (excluding the area under the sheet)
@@ -28,11 +39,14 @@ export class PanZoom {
     return [this.cx + (cx - r.left - w / 2) / this.s, this.cy + (cy - r.top - h / 2) / this.s];
   }
   fit(bb, pad = 36) {
-    const { w, h } = this.size(); const i0 = this.insets();
+    const { w, h, ok } = this.size();
+    if (!ok) { this.pendingFit = [bb, pad]; return; }
+    this.pendingFit = null;
+    const i0 = this.insets();
     const ins = { top: i0.top, bottom: Math.min(i0.bottom, h * 0.45) };
     const vh = Math.max(80, h - ins.top - ins.bottom);
     const bw = Math.max(1, bb[2] - bb[0]), bh = Math.max(1, bb[3] - bb[1]);
-    this.s = Math.max(0.02, Math.min((w - pad * 2) / bw, (vh - pad * 2) / bh));
+    this.s = Math.max(this.o.minS || 0.02, Math.min(this.o.maxS || 40, (w - pad * 2) / bw, (vh - pad * 2) / bh));
     this.cx = (bb[0] + bb[2]) / 2;
     this.cy = (bb[1] + bb[3]) / 2 + (ins.bottom - ins.top) / 2 / this.s;
     this.apply(); this.changed();
@@ -55,7 +69,17 @@ export class PanZoom {
       this.start = { x: e.clientX, y: e.clientY, t: performance.now(), target: e.target, cx: this.cx, cy: this.cy };
       this.mode = 'pending';
       if (this.o.dragStart && this.o.dragStart(e, e.target, this.toWorld(e.clientX, e.clientY))) this.mode = 'drag';
+      else if (this.o.hold) {
+        // press and hold without moving: the view can take over the gesture (drawing a ruler)
+        clearTimeout(this.holdT);
+        const st = this.start;
+        this.holdT = setTimeout(() => {
+          if (this.mode !== 'pending' || this.pts.size !== 1 || this.start !== st) return;
+          if (this.o.hold(e, st.target, this.toWorld(st.x, st.y))) { this.mode = 'drag'; this.held = true; if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) { /* not allowed */ } }
+        }, this.o.holdMs || 380);
+      }
     } else if (this.pts.size === 2) {
+      clearTimeout(this.holdT);
       if (this.mode === 'drag' && this.o.dragEnd) this.o.dragEnd(null, true);
       const [a, b] = [...this.pts.values()];
       this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: this.s, cx: this.cx, cy: this.cy };
@@ -81,7 +105,7 @@ export class PanZoom {
     }
     if (this.pts.size === 1 && (this.mode === 'pending' || this.mode === 'pan')) {
       const dx = e.clientX - this.start.x, dy = e.clientY - this.start.y;
-      if (this.mode === 'pending' && Math.hypot(dx, dy) > 7) this.mode = 'pan';
+      if (this.mode === 'pending' && Math.hypot(dx, dy) > 7) { this.mode = 'pan'; clearTimeout(this.holdT); }
       if (this.mode === 'pan') { this.cx = this.start.cx - dx / this.s; this.cy = this.start.cy - dy / this.s; this.apply(); this.changed(); }
     }
   }
@@ -89,6 +113,8 @@ export class PanZoom {
     const had = this.pts.has(e.pointerId);
     this.pts.delete(e.pointerId);
     if (!had) return;
+    clearTimeout(this.holdT);
+    this.held = false;
     if (this.mode === 'drag') { this.o.dragEnd && this.o.dragEnd(this.toWorld(e.clientX, e.clientY), cancel); this.mode = null; return; }
     if (this.mode === 'pinch') { if (this.pts.size === 0) this.mode = null; else { this.mode = 'pan-wait'; } return; }
     if (this.mode === 'pending' && !cancel && performance.now() - this.start.t < 650) {

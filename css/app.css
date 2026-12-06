@@ -436,3 +436,64 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; }
 }
 /* on a phone, the tab steps aside while the details sheet is pulled up */
 @media (max-width: 959px) { #app:has(.sheet:not(.peek):not([hidden])) .lists-tab { opacity: 0; pointer-events: none; } }
+
+/* measuring keypad: where to measure */
+.kp-loc { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface2); }
+.kp-loc svg { display: block; width: 100%; height: 118px; }
+.kp-loc figcaption { display: flex; align-items: center; gap: 8px; padding: 5px 10px 6px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); }
+.kp-loc figcaption i { width: 18px; height: 4px; border-radius: 2px; background: var(--sel); box-shadow: 0 0 0 1.5px rgba(21, 32, 26, .6); flex: none; }
+@media (max-height: 720px) { .kp-loc svg { height: 86px; } }
+.mguide .mg-glow { animation: mgpulse 1.4s ease-in-out infinite; }
+@keyframes mgpulse { 0%, 100% { stroke-opacity: .12; } 50% { stroke-opacity: .42; } }
+@media (prefers-reduced-motion: reduce) { .mguide .mg-glow { animation: none; } }
+/* short phones: keep Save on screen with the locator showing */
+@media (max-height: 800px) {
+  .kp-loc { margin-bottom: 6px; position: relative; }
+  .kp-loc svg { height: 92px; }
+  .kp-loc figcaption { position: absolute; left: 6px; top: 5px; max-width: calc(100% - 12px); padding: 2px 8px; font-size: 11.5px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--ink); }
+  .kp-loc figcaption i { width: 14px; height: 3px; }
+  .kp-display { min-height: 0; padding: 5px 12px 6px; gap: 0; }
+  .kp-entry { font-size: 28px; min-height: 31px; }
+  .kp-entry .caret { height: 26px; }
+  .kp-preview { min-height: 18px; font-size: 13px; }
+  .kp-preview b { font-size: 15px; }
+  .kp-meta { margin: 5px 0 4px; font-size: 12.5px; }
+  .kp-same { margin-bottom: 6px; }
+  .kp-same button { min-height: 32px; }
+  .kp-fr { padding-bottom: 6px; }
+  .kp-fr button { min-height: 36px; min-width: 48px; }
+  .kp-keys { gap: 6px; }
+  .kp-keys button { min-height: 44px; font-size: 22px; }
+  .kp-actions { margin-top: 8px; }
+  .kp-actions .btn { min-height: 46px; }
+  .modal-card .modal-head { margin-bottom: 6px; }
+  .modal-card .modal-head p { font-size: 12.5px; }
+}
+.kp-same { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 8px; }
+.kp-same::-webkit-scrollbar { display: none; }
+.kp-same > span { flex: none; font-size: 12.5px; color: var(--muted); }
+.kp-same button { flex: none; min-height: 36px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--ok); background: var(--surface); color: var(--ink); font-size: 13px; white-space: nowrap; }
+.kp-same button b { font-family: var(--display); font-size: 15px; margin-left: 2px; }
+.kp-same button[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+@media (max-height: 700px) {
+  .kp-loc svg { height: 80px; }
+  .kp-keys button { min-height: 41px; }
+  .kp-fr button { min-height: 34px; }
+  .kp-actions .btn { min-height: 44px; }
+  .modal-card .modal-head p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .modal-card { max-height: 96dvh; padding-top: 10px; }
+}
+@media (max-height: 600px) {
+  .kp-loc svg { height: 62px; }
+  .kp-keys { gap: 5px; }
+  .kp-keys button { min-height: 37px; font-size: 20px; }
+  .kp-fr button { min-height: 32px; font-size: 15px; }
+  .kp-actions .btn { min-height: 42px; }
+  .modal-card .modal-head p { -webkit-line-clamp: 1; }
+  .modal-card .modal-head h2 { font-size: 20px; }
+}
+/* the picked end of a ruler, and the start while pressing and holding */
+.rpick { animation: rpick 1.1s ease-in-out infinite; }
+@keyframes rpick { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rpick { animation: none; } }
+.view { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

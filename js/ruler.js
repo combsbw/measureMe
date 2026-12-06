@@ -41,8 +41,39 @@ export function planPoint(sc, an, drag) {
   return [an.x || 0, an.y || 0];
 }
 export const isAttached = (an) => !!(an.ob || an.rm || an.op || an.ft || an.hc || an.hw || an.ta || an.za);
+export const planAttached = (an) => !!(an.ob || an.rm || an.op || an.ft || an.hc || an.hw);
+
+/* ======================= 3D anchors =======================
+   A plan anchor (above) for where it is on the floor plan, plus a height:
+   z (inches above the finished floor) and optionally za, what the height follows:
+   {k:'floor'} · {k:'ceil', rm} · {k:'grade'} · {k:'eave'} · {k:'hole', ref, side:'b'|'t'} · {k:'obj', ob, side:'b'|'t'} */
+export function heightOf(sc, an, drag) {
+  const za = an.za, z = an.z || 0;
+  if (!za) return z;
+  if (za.k === 'floor') return 0;
+  if (za.k === 'ceil') { const r = sc.rooms.find((x) => x.item.id === za.rm); return r ? m.val(r.item.dims.h) : z; }
+  if (za.k === 'grade') return -sc.M.floorH;
+  if (za.k === 'eave') return sc.M.wallH;
+  if (za.k === 'hole') { const o = sc.openings.find((x) => x.ref === za.ref) || sc.features.find((x) => x.ref === za.ref); return o ? (za.side === 't' ? o.z1 : o.z0) : z; }
+  if (za.k === 'obj') {
+    const so = sc.objects.find((x) => x.item.id === za.ob);
+    if (!so) return z;
+    const o = so.item, z0 = o.z || 0;
+    return za.side === 't' ? z0 + o.h : z0;
+  }
+  return z;
+}
+export const point3 = (sc, an, drag) => { const q = planPoint(sc, an, drag); return [q[0], q[1], heightOf(sc, an, drag)]; };
+export const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] || 0) - (b[2] || 0));
 export function describeAnchor(p, an) {
   if (an.lbl) return an.lbl;
+  if (an.za && !an.ta) {
+    const base = describeAnchor(p, Object.assign({}, an, { za: null, lbl: null }));
+    const za = an.za, nm = (ref) => { const it = m.getItem(p, ref); return it ? it.name : ''; };
+    const h = za.k === 'floor' ? 'floor' : za.k === 'ceil' ? 'ceiling' : za.k === 'grade' ? 'grade' : za.k === 'eave' ? 'eave'
+      : za.k === 'hole' ? `${za.side === 't' ? 'top' : 'bottom'} of ${nm(za.ref)}` : za.k === 'obj' ? `${za.side === 't' ? 'top' : 'bottom'} of ${nm('ob:' + za.ob)}` : '';
+    return h ? `${base}, ${h}` : base;
+  }
   if (an.hc) return 'Corner ' + an.hc;
   if (an.op) { const o = p.openings.find((x) => x.id === an.op); return o ? o.name + ' edge' : 'Opening edge'; }
   if (an.ft) { const f = m.getItem(p, 'ft:' + an.ft); return f ? f.name + ' jamb' : 'Door jamb'; }
@@ -121,6 +152,7 @@ function anchorLine(sc, an, drag) {
   return null;
 }
 export function rulerPts(sc, r, drag) {
+  if (r.view === '3d') return r.pts.map((an) => point3(sc, an, drag));
   if (r.view === 'plan') {
     const out = [];
     r.pts.forEach((an, i) => {
@@ -139,8 +171,8 @@ export function rulerPts(sc, r, drag) {
 export function legsOf(pts) {
   const legs = [];
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1];
-    legs.push({ a, b, dx, dy, len: Math.hypot(dx, dy) });
+    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dy = b[1] - a[1], dz = (b[2] || 0) - (a[2] || 0);
+    legs.push({ a, b, dx, dy, dz, len: Math.hypot(dx, dy, dz) });
   }
   return legs;
 }
@@ -148,20 +180,24 @@ export function rulerEnds(app, r) {
   const pts = rulerPts(app.scene, r, app.dragTemp);
   const legs = legsOf(pts);
   const a = pts[0], b = pts[pts.length - 1];
-  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = (b[2] || 0) - (a[2] || 0);
   const total = legs.reduce((s, l) => s + l.len, 0);
-  const ang = r.view === 'plan' ? (Math.atan2(dy, dx) * 180) / Math.PI : (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI;
-  return { pts, legs, a, b, dx, dy, len: total, total, straight: Math.hypot(dx, dy), ang };
+  const ang = r.view === 'plan' ? (Math.atan2(dy, dx) * 180) / Math.PI : r.view === '3d' ? (Math.atan2(dz, Math.hypot(dx, dy)) * 180) / Math.PI : (Math.atan2(dy, Math.abs(dx)) * 180) / Math.PI;
+  return { pts, legs, a, b, dx, dy, dz, len: total, total, straight: Math.hypot(dx, dy, dz), ang };
 }
 export function rulerWhere(p, r) {
   if (r.view === 'plan') return 'Plan';
+  if (r.view === '3d') return '3D';
   if (r.ctx && r.ctx.room != null) { const rm = p.rooms.find((x) => x.id === r.ctx.room); return `${rm ? rm.name : 'Room'}, wall ${r.ctx.edge + 1}`; }
   return ({ front: 'Front', back: 'Back', left: 'Left end', right: 'Right end' }[r.ctx && r.ctx.wall] || '') + ' elevation';
 }
 export function refreshRulerCache(p, sc) {
   for (const r of p.rulers || []) {
-    if (r.view !== 'plan' || !r.pts) continue;
-    for (const an of r.pts) if (isAttached(an)) { const pt = planPoint(sc, an); an.x = pt[0]; an.y = pt[1]; }
+    if ((r.view !== 'plan' && r.view !== '3d') || !r.pts) continue;
+    for (const an of r.pts) {
+      if (planAttached(an)) { const pt = planPoint(sc, an); an.x = pt[0]; an.y = pt[1]; }
+      if (r.view === '3d' && an.za) an.z = heightOf(sc, an);
+    }
   }
 }
 
@@ -333,18 +369,56 @@ function resOfPoint(app, ad, r, i) {
   const q = elevPoint(F, r.pts[i]);
   return { pt: [F.X(q[0]), q[1]], an: r.pts[i] };
 }
-export function toolDown(app, ad, target, w) {
+// Gestures with a ruler or span tool on:
+//   tap: add a point (start, then end) · press and hold, drag, release: a whole ruler in one go
+//   one-finger drag: moves the view (with a mouse, dragging draws straight away)
+// On any shown ruler: tap an end to pick it, then drag it or tap where it should go.
+export function toolDown(app, ad, target, w, e) {
   const hd = target.closest && target.closest('[data-handle]');
   if (hd && app.sel && app.sel.startsWith('ru:')) {
     const r = m.getItem(app.p, app.sel);
-    if (r && r.view === ad.view) { app.rulerEdit = { id: r.id, i: +hd.getAttribute('data-handle'), res: null }; return true; }
+    if (r && r.view === ad.view) { app.rulerEdit = { id: r.id, i: +hd.getAttribute('data-handle'), res: null, raw: ad.toPt(w), moved: false }; return true; }
   }
   if (app.tool !== 'ruler' && app.tool !== 'span') return false;
+  if (e && e.pointerType && e.pointerType !== 'mouse') return false;
+  return startDraw(app, ad, target, w, false);
+}
+function startDraw(app, ad, target, w, held) {
   const d = draftOf(app, ad);
   if (app.mdraft && !d) app.mdraft = null;
   const last = d && d.pts.length ? d.pts[d.pts.length - 1] : null;
   const pt = ad.toPt(w);
-  app.mstart = { raw: pt, res: ad.snap(pt, last), target, moved: false };
+  app.mstart = { raw: pt, res: ad.snap(pt, last), target, moved: false, held, view: ad.view };
+  return true;
+}
+export function toolHold(app, ad, target, w) {
+  if (app.tool !== 'ruler' && app.tool !== 'span') return false;
+  return startDraw(app, ad, target, w, true);
+}
+// A tap that the ruler tools take. Returns true when handled.
+export function toolTap(app, ad, target, w) {
+  const tool = app.tool === 'ruler' || app.tool === 'span';
+  const end = target.closest && target.closest('[data-end]');
+  if (end && !(tool && app.mdraft)) {
+    const g = end.closest('[data-ref^="ru:"]');
+    const ref = g && g.getAttribute('data-ref');
+    if (ref) { app.rulerPick = { id: ref.slice(3), i: +end.getAttribute('data-end') }; app.select(ref, { keepView: true }); return true; }
+  }
+  const pk = app.rulerPick;
+  if (pk) {
+    const r = m.getItem(app.p, 'ru:' + pk.id);
+    if (r && r.view === ad.view && (ad.view === 'plan' || sameCtx(r.ctx, ad.ctx()))) {
+      const nb = pk.i > 0 ? pk.i - 1 : r.pts.length > 1 ? 1 : null;
+      const res = ad.snap(ad.toPt(w), nb != null ? resOfPoint(app, ad, r, nb) : null);
+      app.commit('Move ruler point', (p) => { m.getItem(p, 'ru:' + pk.id).pts[pk.i] = res.an; });
+      if (res.lbl) app.toast('Point moved to ' + res.lbl);
+      return true;
+    }
+    app.rulerPick = null;
+  }
+  if (!tool) return false;
+  startDraw(app, ad, target, w, false);
+  toolUp(app, ad, false);
   return true;
 }
 export function toolMove(app, ad, w) {
@@ -352,6 +426,8 @@ export function toolMove(app, ad, w) {
   if (app.rulerEdit) {
     const r = m.getItem(app.p, 'ru:' + app.rulerEdit.id);
     const i = app.rulerEdit.i;
+    if (!app.rulerEdit.moved && app.rulerEdit.raw && m.dist(pt, app.rulerEdit.raw) * ad.s < 5) return false;
+    app.rulerEdit.moved = true;
     const nb = i > 0 ? i - 1 : r.pts.length > 1 ? 1 : null;
     app.rulerEdit.res = ad.snap(pt, nb != null ? resOfPoint(app, ad, r, nb) : null);
     return true;
@@ -368,8 +444,12 @@ export function toolMove(app, ad, w) {
 export function toolUp(app, ad, cancel) {
   if (app.rulerEdit) {
     const ed = app.rulerEdit; app.rulerEdit = null;
-    if (ed.res && !cancel) app.commit('Move ruler point', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r.pts[ed.i] = ed.res.an; });
-    else app.render();
+    if (ed.res && ed.moved && !cancel) { app.commit('Move ruler point', (p) => { const r = m.getItem(p, 'ru:' + ed.id); r.pts[ed.i] = ed.res.an; }); app.rulerPick = { id: ed.id, i: ed.i }; app.render(); }
+    else {
+      // a tap on an end: pick it (tap again to let go)
+      if (!cancel) app.rulerPick = app.rulerPick && app.rulerPick.id === ed.id && app.rulerPick.i === ed.i ? null : { id: ed.id, i: ed.i };
+      app.render();
+    }
     return;
   }
   const st = app.mstart; app.mstart = null;
@@ -414,9 +494,11 @@ export function rulerSvg(pts, k, pal, o = {}) {
   const legs = legsOf(pts);
   const total = legs.reduce((s, l) => s + l.len, 0);
   const screenTotal = total / k;
+  // ends of a ruler that is not selected: tap one to pick it
+  const ends = () => (o.id && !o.sel && !o.draft ? pts.map((q, i) => `<circle data-end="${i}" cx="${q[0]}" cy="${q[1]}" r="${14 * k}" fill="transparent"/>`).join('') : '');
   if (!o.sel && !o.draft && screenTotal < 34) {
     for (const q of pts) h += `<circle cx="${q[0]}" cy="${q[1]}" r="${2.6 * k}" fill="#15201A" pointer-events="none"/>`;
-    return h + '</g>';
+    return h + ends() + '</g>';
   }
   pts.forEach((q, i) => {
     const l = legs[Math.min(i, legs.length - 1)] || { dx: 1, dy: 0, len: 1 };
@@ -441,9 +523,16 @@ export function rulerSvg(pts, k, pal, o = {}) {
     h += tag([last[0], last[1] - 28 * k], `${o.name ? o.name + ' · ' : ''}Total ${unv ? '≈ ' : ''}${fmtDim(total)}`, k, o.sel ? pal.sel : '#15201A', o.sel ? '#1B1A10' : '#F2C230', unv);
   }
   if (o.flags) for (const i of o.flags) { const q = pts[i]; if (q) h += `<g pointer-events="none"><circle cx="${q[0]}" cy="${q[1]}" r="${12 * k}" fill="${pal.surface}" stroke="${pal.need || pal.warn}" stroke-width="${3 * k}" stroke-dasharray="${4 * k} ${3 * k}"/><text x="${q[0]}" y="${q[1] + 0.5 * k}" font-size="${15 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.need || pal.warn}" font-family="Barlow Condensed, sans-serif" font-weight="700">?</text></g>`; }
-  if (o.sel && o.id) pts.forEach((q, i) => { h += `<circle data-handle="${i}" cx="${q[0]}" cy="${q[1]}" r="${11 * k}" fill="${pal.surface}" fill-opacity="0.9" stroke="${pal.sel}" stroke-width="${2.4 * k}"/>`; });
-  return h + '</g>';
+  if (o.sel && o.id) pts.forEach((q, i) => {
+    if (o.pick === i) {
+      h += `<circle class="rpick" cx="${q[0]}" cy="${q[1]}" r="${20 * k}" fill="${pal.sel}" fill-opacity="0.22" stroke="${pal.sel}" stroke-width="${1.6 * k}" pointer-events="none"/>`;
+      h += `<circle data-handle="${i}" cx="${q[0]}" cy="${q[1]}" r="${13 * k}" fill="${pal.sel}" stroke="#15201A" stroke-opacity="0.7" stroke-width="${2 * k}"/>`;
+      h += `<circle cx="${q[0]}" cy="${q[1]}" r="${3 * k}" fill="#fff" pointer-events="none"/>`;
+    } else h += `<circle data-handle="${i}" cx="${q[0]}" cy="${q[1]}" r="${11 * k}" fill="${pal.surface}" fill-opacity="0.9" stroke="${pal.sel}" stroke-width="${2.4 * k}"/>`;
+  });
+  return h + ends() + '</g>';
 }
+export const dragRing = (q, k, pal) => `<circle cx="${q[0]}" cy="${q[1]}" r="${30 * k}" fill="none" stroke="${pal.sel}" stroke-width="${2 * k}" stroke-dasharray="${5 * k} ${4 * k}" pointer-events="none"/>`;
 export function snapMarker(pt, lbl, k, pal) {
   let h = `<g pointer-events="none"><circle cx="${pt[0]}" cy="${pt[1]}" r="${9 * k}" fill="none" stroke="${pal.sel}" stroke-width="${2 * k}"/><circle cx="${pt[0]}" cy="${pt[1]}" r="${2.5 * k}" fill="${pal.sel}"/>`;
   if (lbl) h += `<text x="${pt[0] + 13 * k}" y="${pt[1] - 12 * k}" font-size="${11.5 * k}" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${3 * k}">${esc(lbl)}</text>`;
@@ -459,6 +548,12 @@ export function draftSvg(app, ad, k, pal) {
   let h = '';
   if (pts.length >= 2) h += rulerSvg(pts, k, pal, { draft: true });
   for (const q of pts) h += snapMarker(q, '', k, pal);
+  const st = app.mstart;
+  if (st && st.held && st.view === ad.view && !pv) {
+    const q = ad.toDisp(st.res.pt);
+    h += `<circle class="rpick" cx="${q[0]}" cy="${q[1]}" r="${22 * k}" fill="${pal.sel}" fill-opacity="0.18" stroke="${pal.sel}" stroke-width="${2 * k}" pointer-events="none"/>`;
+    h += snapMarker(q, 'Start' + (st.res.lbl ? ' · ' + st.res.lbl : '') + ' · now drag', k, pal);
+  }
   const lastRes = pv ? pv.res : d && d.pts.length ? d.pts[d.pts.length - 1] : null;
   if (lastRes) h += snapMarker(ad.toDisp(lastRes.pt), lastRes.lbl || (d && d.pts.length === 1 && !pv ? 'Start' : ''), k, pal);
   return h;
@@ -474,8 +569,18 @@ function candidates(p, r) {
   const ftAll = (id) => { ['fromStart', 'width', 'fromEnd', 'height'].forEach((k) => add('ft:' + id, k)); const rr = m.featureRoom(p, id); if (rr) roomAll(rr.id); };
   const obAll = (id) => { const o = p.objects.find((x) => x.id === id); if (!o) return; if (o.room) roomAll(o.room, true); if (o.track) ['w', 'd', 'h', 'z', 'offL', 'offB'].forEach((k) => add('ob:' + id, k)); };
   const refAll = (ref) => { if (!ref) return; if (ref.startsWith('op:')) opAll(ref.slice(3)); else if (ref.startsWith('ft:')) ftAll(ref.slice(3)); };
-  if (r.view === 'plan') {
+  if (r.view === 'plan' || r.view === '3d') {
     for (const an of r.pts) { if (an.rm) roomAll(an.rm); if (an.ob) obAll(an.ob); if (an.op) opAll(an.op); if (an.ft) ftAll(an.ft); }
+    if (r.view === '3d') {
+      for (const an of r.pts) {
+        const za = an.za;
+        if (!za) continue;
+        if (za.k === 'grade' || za.k === 'eave') add('house', za.k === 'grade' ? 'floorH' : 'wallH');
+        if (za.k === 'ceil') add('rm:' + za.rm, 'h');
+        if (za.k === 'hole') refAll(za.ref);
+        if (za.k === 'obj') obAll(za.ob);
+      }
+    }
   } else {
     ['floorH', 'wallH'].forEach((k) => add('house', k));
     if (r.ctx.room != null) roomAll(r.ctx.room, true);
@@ -536,7 +641,17 @@ export function analyzeRuler(p, r) {
   // points that are not tied to anything real
   const loose = new Set();
   const legLoose = base.map(() => false);
-  if (r.view === 'plan') {
+  if (r.view === '3d') {
+    const sc = m.derive(p);
+    const pts = rulerPts(sc, r);
+    for (let i = 1; i < pts.length; i++) {
+      const dxy = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]), dz = Math.abs(pts[i][2] - pts[i - 1][2]);
+      for (const j of [i - 1, i]) {
+        const an = r.pts[j];
+        if ((dxy > 0.25 && !planAttached(an)) || (dz > 0.25 && !an.za)) { loose.add(j); legLoose[i - 1] = true; }
+      }
+    }
+  } else if (r.view === 'plan') {
     r.pts.forEach((an, i) => {
       if (isAttached(an)) return;
       loose.add(i);

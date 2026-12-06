@@ -87,7 +87,7 @@ These are **not in the starting data** at the owner's request. Add them with an 
 - `label: false` hides the name on drawings until the item is selected. Items with `z` of 40 or more (uppers, mirrors, mantel) draw as dashed outlines on the plan.
 - The front faces +y at `rot: 0`. Against a left-hand wall of a room use `rot: 270`, a right-hand wall `rot: 90`, the far wall `rot: 180`.
 
-### rulers (rulers and spans drawn on the plan or an elevation)
+### rulers (rulers and spans drawn on the plan, an elevation or in 3D)
 ```json
 { "id": "r1", "kind": "ruler", "name": "Sofa to TV wall", "view": "plan", "ctx": null,
   "pts": [ { "ob": "sofa1", "fu": 0, "fv": -0.5 }, { "rm": "liv", "e": 3, "f": 0.5, "perp": true } ], "hidden": false }
@@ -105,6 +105,11 @@ These are **not in the starting data** at the owner's request. Add them with an 
 - Elevation points (`view: "elev"`) are `{ "t", "z" }`: inches along the wall from its start corner and inches above the floor. `ctx` is `{ "wall": "front" }` (outside) or `{ "room": "liv", "edge": 3 }` (inside). Each axis can be tied to something real:
   - `ta` (along the wall): `{ "k": "start"|"end" }`, `{ "k": "hole", "ref": "op:F1", "side": "s"|"e" }`, `{ "k": "obj", "ob": "sofa1", "side": "min"|"max" }`
   - `za` (height): `{ "k": "floor"|"ceil"|"grade"|"eave" }`, `{ "k": "hole", "ref": "op:F1", "side": "b"|"t" }`, `{ "k": "obj", "ob": "sofa1", "side": "b"|"t" }`
+- 3D points (`view: "3d"`, `ctx: null`) are a plan point (any of the plan forms above) plus a height: `z` in inches above the finished floor, and optionally `za`, what the height follows: `{ "k": "floor" }`, `{ "k": "ceil", "rm": "liv" }`, `{ "k": "grade"|"eave" }`, `{ "k": "hole", "ref": "op:F1"|"ft:D3", "side": "b"|"t" }` or `{ "k": "obj", "ob": "fx1", "side": "b"|"t" }`. Example, floor corner to the ceiling above the opposite corner:
+  ```json
+  { "id": "r9", "kind": "ruler", "view": "3d", "ctx": null, "pts": [ { "rm": "liv", "e": 0, "f": 0, "za": { "k": "floor" } }, { "rm": "liv", "e": 2, "f": 0, "za": { "k": "ceil", "rm": "liv" } } ] }
+  ```
+  A 3D leg counts as tied when its plan part is tied (corner, wall, opening, jamb, item) and, if it changes height, its height follows something (`za`).
 - Older files with `a` and `b` ends still load. They become `pts`.
 - `hidden` hides one ruler. `settings.showRulers` hides or shows them all.
 

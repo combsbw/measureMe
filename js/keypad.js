@@ -11,7 +11,7 @@ export function openKeypad(o) {
   wrap.setAttribute('role', 'dialog');
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', o.title);
-  let entry = '';
+  let entry = '', picked = null;
   const keys = ['7', '8', '9', '⌫', '4', '5', '6', 'space', '1', '2', '3', '/', '0', '.', 'C', '= plan'];
   wrap.innerHTML = `
   <div class="modal-card" style="max-width:480px">
@@ -19,8 +19,10 @@ export function openKeypad(o) {
       <div><div class="eyebrow">${esc(o.eyebrow || 'Measure')}</div><h2>${esc(o.title)}</h2>${o.hint ? `<p>${esc(o.hint)}</p>` : ''}</div>
       <button class="icon-btn" data-k="close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
+    ${o.locator || ''}
     <div class="kp-display" aria-live="polite"><div class="kp-entry"></div><div class="kp-preview"></div></div>
     <div class="kp-meta"><span>Plan <b>${o.plan != null ? fmtFtIn(o.plan) : '—'}</b></span><span>${o.current != null ? `Measured <b>${fmtFtIn(o.current)}</b>` : 'Not measured yet'}</span></div>
+    ${o.suggest && o.suggest.length ? `<div class="kp-same" role="group" aria-label="Same as a matching item"><span>Same as</span>${o.suggest.map((g, i) => `<button data-sv="${i}" title="Measured on ${esc(g.label)}">${esc(g.label)} <b>${fmtFtIn(g.v)}</b></button>`).join('')}</div>` : ''}
     <div class="kp-fr" role="group" aria-label="Fractions">${FR.map((f) => `<button data-fr="${f}" class="${['1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'].includes(f) ? 'e' : ''}">${f}</button>`).join('')}</div>
     <div class="kp-keys">${keys.map((k) => `<button data-k="${k}" class="${k.length > 1 && k !== '⌫' ? 'fn' : ''}" aria-label="${k === '⌫' ? 'Delete' : k === 'C' ? 'Clear entry' : k}">${k === 'space' ? 'space' : k}</button>`).join('')}</div>
     <div class="kp-actions">
@@ -64,13 +66,14 @@ export function openKeypad(o) {
     if (!r.ok) { $p.className = 'kp-preview err'; $p.textContent = r.error; return; }
     document.removeEventListener('keydown', onKey, true);
     wrap.remove();
-    o.onSave(r.inches, { next });
+    o.onSave(r.inches, { next, from: picked && Math.abs(picked.v - r.inches) < 0.01 ? picked.label : null });
   }
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap) { close(); return; }
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.fr) { setFraction(b.dataset.fr); return; }
+    if (b.dataset.sv) { const g = o.suggest[+b.dataset.sv]; entry = toEntry(g.v); picked = g; show(); wrap.querySelectorAll('[data-sv]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); return; }
     const k = b.dataset.k;
     if (k === 'close') close();
     else if (k === 'save') save(false);

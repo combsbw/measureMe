@@ -14,7 +14,7 @@ import { mergeListsData } from './lists.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -24,6 +24,48 @@ function sheet(title, sub, body, label) {
   document.getElementById('modals').appendChild(w);
   w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('[data-x]')) w.remove(); });
   return w;
+}
+
+// Copy sizes (never positions) from another item that is the same element.
+export function openCopySizes(app, ref) {
+  const p = app.p, it = m.getItem(p, ref);
+  const keys = m.sizeKeys(p, ref);
+  const label = (r, k) => { const sl = m.slots(p, r).find((x) => x.key === k); return sl ? sl.label : k; };
+  const why = (c) => (it.tag && c.it.tag === it.tag ? `Same tag ${c.it.tag}` : it.spec && c.it.spec === it.spec ? 'Same spec' : c.score >= 2 ? 'Same size on the plan' : 'Different size on the plan');
+  const nMeas = (c) => keys.filter((k) => c.it.dims[k] && m.isMeasured(c.it.dims[k])).length;
+  const src = m.sameKind(p, ref).filter((c) => nMeas(c) > 0).sort((a, b) => b.score - a.score || nMeas(b) - nMeas(a));
+  const w = sheet('Copy sizes', `Into <b>${esc(it.name)}</b>. Positions are never copied.`, src.map((c, i) => {
+    const got = keys.filter((k) => c.it.dims[k] && m.isMeasured(c.it.dims[k]));
+    return `<button class="list-item" data-src="${i}"><span></span><span>${esc(c.it.name)}<small>${esc(why(c))} · ${got.map((k) => `${label(c.ref, k)} ${fmtFtIn(c.it.dims[k].val)}`).join(' · ')}</small></span>${CHEV}</button>`;
+  }).join(''));
+  w.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-src]');
+    if (!b) return;
+    const c = src[+b.dataset.src];
+    const rows = keys.filter((k) => c.it.dims[k] && m.isMeasured(c.it.dims[k])).map((k) => {
+      const v = c.it.dims[k].val, cur = it.dims[k];
+      const same = m.isMeasured(cur) && Math.abs(cur.val - v) < 0.01;
+      const on = !m.isMeasured(cur);
+      const now = m.isMeasured(cur) ? `measured ${fmtFtIn(cur.val)}` : `plan ≈ ${fmtFtIn(cur.plan)}`;
+      return `<label class="toggle"><span>${esc(label(ref, k))} <b style="font-family:var(--display);font-size:17px">${fmtFtIn(v)}</b><small style="display:block;color:var(--muted);font-size:12px">${same ? 'Already the same' : 'Now ' + now}</small></span>
+        <span class="switch"><input type="checkbox" data-k="${k}" ${on ? 'checked' : ''} ${same ? 'disabled' : ''}><i></i></span></label>`;
+    }).join('');
+    w.querySelector('[data-body]').innerHTML = `<p class="note" style="margin-top:0">From <b>${esc(c.it.name)}</b>. Values you already measured here are left off unless you turn them on.</p>${rows}
+      <div class="row-btns" style="margin-top:12px"><button class="btn" data-back>Back</button><button class="btn primary" data-copy>Copy</button></div>`;
+    const btn = w.querySelector('[data-copy]');
+    const upd = () => { const n = w.querySelectorAll('input[data-k]:checked').length; btn.textContent = n ? `Copy ${n}` : 'Copy'; btn.disabled = !n; };
+    upd();
+    w.querySelector('[data-body]').addEventListener('change', upd);
+    w.querySelector('[data-back]').addEventListener('click', (ev) => { ev.stopPropagation(); w.remove(); openCopySizes(app, ref); });
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const ks = [...w.querySelectorAll('input[data-k]:checked')].map((x) => x.dataset.k);
+      w.remove();
+      const short = c.it.kind === 'opening' ? c.it.id : c.it.name;
+      app.commit(`Copy sizes from ${short}`, (pp) => { for (const k of ks) m.setMeasure(pp, ref, k, c.it.dims[k].val, 'Same as ' + short); });
+      app.toast(`Copied ${ks.length} size${ks.length > 1 ? 's' : ''} from ${short}`, 'Undo', () => app.doUndo());
+    });
+  });
 }
 
 export function confirmModal(title, body, ok = 'OK', danger = false) {
