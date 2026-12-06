@@ -1,11 +1,12 @@
 // measureMe service worker: precache the app so it runs offline.
 // Bump VERSION whenever app files change (tools/bump-sw.mjs does it for you).
-const VERSION = 'mm-v1.6.0-1';
+const VERSION = 'mm-v1.7.0-1';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/model.js', 'js/measure.js', 'js/store.js', 'js/panzoom.js', 'js/plan.js', 'js/elev.js',
   'js/view3d.js', 'js/ruler.js', 'js/keypad.js', 'js/color.js', 'js/inspector.js', 'js/sheets.js', 'js/updates.js',
   'js/lists.js', 'js/listmodel.js', 'js/media.js', 'js/guide.js', 'js/locator.js', 'js/merge.js',
+  'js/elec.js', 'js/elecdraw.js', 'js/elecui.js',
   'vendor/three/three.module.min.js', 'vendor/three/OrbitControls.js', 'vendor/three/RoundedBoxGeometry.js',
   'fonts/barlow-latin-400-normal.woff2', 'fonts/barlow-latin-500-normal.woff2', 'fonts/barlow-latin-600-normal.woff2',
   'fonts/barlow-condensed-latin-600-normal.woff2', 'fonts/barlow-condensed-latin-700-normal.woff2',

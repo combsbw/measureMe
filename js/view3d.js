@@ -20,6 +20,7 @@ function softOutline(w, h, d, mat) {
 import * as m from './model.js';
 import { rulerPts, elevFrame, rulerBasis, planPoint, point3, heightOf, dist3 } from './ruler.js';
 import { fmtDim } from './measure.js';
+import { DEV, isLight, snapDevice } from './elec.js';
 
 const col = (hex) => new THREE.Color(hex);
 // the floor-plan part of a 3D point (where it is, not how high)
@@ -329,10 +330,12 @@ export class View3D {
     for (const so of sc.objects) {
       const o = so.item;
       if (focus && o.room !== focus) continue;
+      if (o.dev && !p.settings.showDevices) continue;
       const x = drag && drag.id === o.id ? drag.x : o.x, y = drag && drag.id === o.id ? drag.y : o.y;
       const grp = new THREE.Group();
       grp.position.set(x, o.z || 0, y);
-      grp.rotation.y = -((o.rot || 0) * Math.PI) / 180;
+      grp.rotation.y = -(((drag && drag.id === o.id && drag.rot != null ? drag.rot : o.rot) || 0) * Math.PI) / 180;
+      if (o.dev) { this.addDevice(grp, o, so.ref, app.sel === so.ref, selCol); G.add(grp); continue; }
       const body = m.resolveColor(p, o.color, '#7e95ad');
       const isSel = app.sel === so.ref;
       const topT = o.top ? o.top.t || 1.5 : 0;
@@ -756,7 +759,8 @@ export class View3D {
       const h = this.hit(e);
       if (h && h.object.userData.ref === app.sel) {
         const o = m.getItem(app.p, app.sel);
-        if (o && !o.locked && !(o.track && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB)))) {
+        if (o && o.pinned) app.pinnedToast(app.sel);
+        else if (o && !o.locked && !(o.track && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB)))) {
           const fp = this.floorPoint(e, o.z || 0);
           if (fp) {
             this.dragO = { o, dx: o.x - fp.x, dy: o.y - fp.z };
@@ -823,9 +827,36 @@ export class View3D {
     const { o, dx, dy } = this.dragO;
     const fp = this.floorPoint(e, o.z || 0);
     if (!fp) return;
+    if (o.dev) {
+      const sn = snapDevice(app.scene, o, fp.x + dx, fp.z + dy) || { x: fp.x + dx, y: fp.z + dy, rot: o.rot };
+      app.dragTemp = { id: o.id, x: sn.x, y: sn.y, rot: sn.rot, guides: [] };
+      this.rebuild();
+      return;
+    }
     const r = app.p.settings.snap !== false ? m.snapObject(app.p, app.scene, o, fp.x + dx, fp.z + dy, { grid: app.p.settings.grid || 0, tol: 3 }) : { x: fp.x + dx, y: fp.z + dy, guides: [] };
     app.dragTo(o, r.x, r.y, r.guides);
     this.rebuild();
+  }
+  // Electrical layer: plates on walls, discs on ceilings, grilles in floors (sizes are the real ones)
+  addDevice(grp, o, ref, isSel, selCol) {
+    const t = DEV[o.dev], mount = o.mount || t.mount;
+    const hv = t.cat === 'hvac';
+    const base = isSel ? selCol : o.dev === 'panel' ? '#8d969b' : hv ? '#5d6970' : isLight(o.dev) ? '#f3e6b0' : '#f4f3ee';
+    const mat = this.mat(base, isLight(o.dev) && !isSel ? { emissive: col('#6b5a1d'), emissiveIntensity: 0.5 } : {});
+    const add = (geo, y, x = 0, z = 0) => { const me = new THREE.Mesh(geo, mat); me.position.set(x, y, z); me.userData.ref = ref; grp.add(me); this.pick.push(me); return me; };
+    if (mount === 'ceiling') {
+      if (o.dev === 'fanlight') {
+        add(new THREE.CylinderGeometry(4, 4, 6, 18), o.h - 3);
+        for (let i = 0; i < 5; i++) { const b = add(new THREE.BoxGeometry(o.w / 2 - 4, 0.4, 5), o.h - 6); const a = (i * 2 * Math.PI) / 5; b.position.set(Math.cos(a) * o.w / 4, o.h - 6, Math.sin(a) * o.w / 4); b.rotation.y = -a; }
+      } else if (o.dev === 'exhaust' || o.dev === 'whf') add(new THREE.BoxGeometry(o.w, o.h, o.d), o.h / 2);
+      else add(new THREE.CylinderGeometry(o.w / 2, o.w / 2 * 0.85, o.h, 20), o.h / 2);
+    } else if (mount === 'floor') {
+      add(new THREE.BoxGeometry(o.w, 0.3, o.d), 0.2);
+    } else {
+      // plate on the wall face: local +z is its back; the front faces local -z after the turn
+      add(new THREE.BoxGeometry(o.w, o.h, Math.max(0.3, Math.min(o.d, 0.6))), o.h / 2);
+      if (o.dev === 'extlight' || o.dev === 'vanity') add(new THREE.BoxGeometry(o.w * 0.8, o.h * 0.6, o.d), o.h / 2, 0, 0);
+    }
   }
   // what a dragged end snapped to, shown beside it
   showLabel(res) {
@@ -867,7 +898,7 @@ export class View3D {
     if (this.dragO) {
       const d = app.dragTemp;
       this.dragO = null; this.controls.enabled = true; app.dragTemp = null;
-      if (d && !cancel) app.moveObject(d.id, d.x, d.y); else this.rebuild();
+      if (d && !cancel) app.moveObject(d.id, d.x, d.y, d.rot); else this.rebuild();
       return;
     }
     if (!this.start || cancel) return;

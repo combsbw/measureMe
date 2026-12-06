@@ -8,6 +8,7 @@ import * as L from '../js/listmodel.js';
 import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler, point3, legsOf, describeAnchor } from '../js/ruler.js';
 import { measureGuide } from '../js/guide.js';
 import { mergeProject, undoMerge, mergeListLines, receiptCount } from '../js/merge.js';
+import * as E from '../js/elec.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -649,6 +650,95 @@ t('list import attaches steps under a line that is already here', () => {
   assert.equal(r.added.length, 1); assert.equal(r.dup, 2);
   assert.equal(p.lists.find((q) => q.text === 'Buy brackets').parent, 'a');
   assert.equal(p.lists.find((q) => q.id === 'a').done, true);
+});
+
+/* ---------- electrical ---------- */
+t('electrical: the sheet arrives with devices, circuits and switch legs', () => {
+  const p = m.migrate(seed());
+  const devs = p.objects.filter(E.isDevice);
+  assert.ok(devs.length > 150, 'devices from the sheet');
+  assert.ok(p.circuits.length >= 20, 'circuits');
+  assert.ok(devs.every((o) => o.pinned), 'devices start pinned');
+  assert.ok(devs.every((o) => !o.circuit || E.circuitById(p, o.circuit)), 'every circuit number has a circuit');
+  assert.ok(devs.some((o) => o.dev === 'panel'));
+  assert.ok(devs.filter((o) => o.dev === 'register').length >= 6, 'floor registers');
+  // wall devices sit on a wall face, facing into their room
+  const sc = m.derive(p);
+  for (const o of devs.filter((d) => d.mount === 'wall')) {
+    const sn = E.snapDevice(sc, o, o.x, o.y);
+    assert.ok(Math.hypot(sn.x - o.x, sn.y - o.y) < 0.6, `${o.id} on its wall`);
+  }
+  const sw = devs.find((o) => o.id === 'el-pbr-switch3-1');
+  assert.ok(sw.controls.includes('el-pbr-fanlight-1'));
+  // devices never block furniture or count as its neighbors
+  assert.equal(m.physical(devs[0]), false);
+  assert.equal(new Set(p.appliedUpdates).has('2026-12-06-electrical'), true);
+});
+t('electrical: built-in items start pinned, items made here do not', () => {
+  const p = JSON.parse(readFileSync(new URL('../data/seed.json', import.meta.url)));
+  for (const o of p.objects) delete o.pinned;
+  p.objects.push(Object.assign(m.newObject(p, { name: 'Sofa', x: 300, y: 300 }), { pinned: undefined }));
+  m.migrate(p);
+  assert.equal(p.objects.find((o) => o.id === 'kit-island-top').pinned, true);
+  assert.equal(p.objects.find((o) => o.id === 'fx1').pinned, true);
+  assert.equal(p.objects[p.objects.length - 1].pinned, false);
+  assert.equal(m.newObject(p, {}).pinned, false);
+  // a pinned item can still be measured
+  const fx = p.objects.find((o) => o.id === 'fx1');
+  m.setMeasure(p, 'ob:fx1', 'w', fx.w);
+  assert.equal(fx.dims.w.val, fx.w);
+});
+t('electrical: loads, voltage drop and wire size', () => {
+  const v = E.voltDrop({ amps: 16, feet: 50, awg: 12, volts: 120 });
+  assert.ok(near(v.v, (2 * 50 * 16 * 1.98) / 1000));
+  assert.ok(v.ok);
+  assert.equal(E.voltDrop({ amps: 16, feet: 150, awg: 12 }).ok, false);
+  assert.equal(E.minAWG(15), 14); assert.equal(E.minAWG(20), 12); assert.equal(E.minAWG(30), 10); assert.equal(E.minAWG(50), 6);
+  const p = m.migrate(seed());
+  const c = E.circuitById(p, '15');
+  const L = E.circuitLoad(p, c);
+  assert.equal(L.va, 4500);
+  assert.ok(near(L.pct, 4500 / 7200));
+  assert.equal(L.over, false);
+  const c24 = E.circuitById(p, '24');
+  assert.ok(E.circuitLoad(p, c24).outlets >= 10);
+  const run = E.runEstimate(p, c24);
+  assert.ok(run.feet > 50 && run.order.length === E.devicesOn(p, '24').length);
+  const D = E.houseDemand(p, 2070);
+  assert.ok(D.demand > 10000 && D.amps240 < 200);
+});
+t('electrical: circuits come in with updates and merges, and keep what was checked at the panel', () => {
+  const p = m.migrate(seed());
+  p.circuits.find((c) => c.id === '6').confirmed = true;
+  const r = applyUpdate(p, { schema: 'measureme-update/1', id: 'u-c', title: 't', ops: [
+    { op: 'add', collection: 'circuits', item: { id: '40', name: 'Shop', amps: 20 } },
+    { op: 'update', ref: 'ci:6', set: { amps: 15 } },
+    { op: 'add', collection: 'objects', item: E.deviceInit('recept', { id: 'shop-r1', circuit: '40', x: 800, y: 200 }) },
+  ] });
+  assert.equal(E.circuitById(p, '40').volts, 120);
+  assert.equal(E.circuitById(p, '6').amps, 20, 'checked at the panel: kept');
+  assert.ok(r.skipped.some((x) => /confirmed/.test(x)));
+  assert.equal(p.objects.find((o) => o.id === 'shop-r1').pinned, true);
+  const q = m.migrate(seed());
+  const rc = mergeProject(q, JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(rc.circuits, ['40']);
+  assert.ok(rc.objects.includes('shop-r1'));
+  undoMerge(q, rc);
+  assert.equal(E.circuitById(q, '40'), null);
+});
+t('electrical: devices snap to the nearest wall and face out from it', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const g = sc.rooms.find((r) => r.item.id === 'liv').g;
+  const o = E.deviceInit('recept', { x: 300, y: 300 });
+  const sn = E.snapDevice(sc, o, g.bbox[0] + 5, 260);
+  assert.ok(near(sn.x, g.bbox[0] + o.d / 2));
+  assert.equal(sn.room, 'liv');
+  assert.equal(sn.rot, 270);
+  const out = E.snapDevice(sc, E.deviceInit('extlight', {}), 450, 350);
+  assert.ok(out.y > sc.M.D);
+  assert.equal(out.rot, 0);
+  assert.equal(out.room, null);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

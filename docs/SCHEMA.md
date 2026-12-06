@@ -32,7 +32,7 @@ Every measurable value is a dim:
 
 ## Refs
 
-Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<id>` (outdoor structure), `rm:<id>` (room), `ft:<id>` (interior door or opening on a room wall), `ob:<id>` (object), `ru:<id>` (ruler), `li:<id>` (list line).
+Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<id>` (outdoor structure), `rm:<id>` (room), `ft:<id>` (interior door or opening on a room wall), `ob:<id>` (object), `ru:<id>` (ruler), `li:<id>` (list line), `ci:<id>` (circuit).
 
 ## Collections
 
@@ -80,12 +80,33 @@ These are **not in the starting data** at the owner's request. Add them with an 
 { "id": "sofa1", "kind": "object", "name": "Sofa", "cat": "furniture|cabinet|appliance|fixture|covering|decor|other",
   "room": "liv", "x": 300, "y": 300, "z": 0, "w": 84, "d": 38, "h": 34, "rot": 0,
   "color": "#7E95AD", "opacity": 1, "wire": false, "top": { "color": "f:counter", "t": 1.5 }, "label": true,
-  "track": false, "locked": false, "note": "" }
+  "track": false, "locked": false, "pinned": true, "note": "" }
 ```
+- `pinned: true` keeps it where it is: no dragging and no Move it pad, but it can still be measured, typed into place and resized. Items from the starting plan and from design updates start pinned (an update's `add` pins unless the item says `"pinned": false`); items made on the device do not. An update's `update` never changes `pinned`.
 - `x, y` is the **center** in house coordinates. `w` runs along the object's own x axis, `d` along its y axis, `rot` turns it clockwise as seen on the plan.
 - `track: true` makes it a built-in with lock-in dims `w, d, h, z, offL` (room's left-end side face to the item) and `offB` (room's back side face to the item). A built-in with a measured `offL` or `offB` keeps that distance when its room's walls change.
 - `label: false` hides the name on drawings until the item is selected. Items with `z` of 40 or more (uppers, mirrors, mantel) draw as dashed outlines on the plan.
 - The front faces +y at `rot: 0`. Against a left-hand wall of a room use `rot: 270`, a right-hand wall `rot: 90`, the far wall `rot: 180`.
+
+### electrical devices and vents (objects with a `dev`)
+Outlets, switches, lights, fans, alarms, the panel, appliance connections, the thermostat, floor registers and return air grilles are objects with three more fields:
+```json
+{ "id": "el-liv-recept-1", "kind": "object", "name": "Receptacle", "cat": "electrical", "dev": "recept", "circuit": "24",
+  "mount": "wall", "room": "liv", "x": 206.25, "y": 188.25, "z": 16, "w": 2.75, "d": 0.5, "h": 4.5, "rot": 270,
+  "va": 0, "verified": false, "pinned": true, "label": false, "note": "" }
+```
+- `dev`: `recept`, `gfi`, `usb`, `r240`, `heattape`, `switch`, `switch3`, `light`, `fanlight`, `vanity`, `exhaust`, `hood`, `whf`, `smoke`, `smokeco`, `extlight`, `jbox`, `thermostat`, `panel`, `register`, `return`. `cat` is `electrical`, or `hvac` for registers, return air and the thermostat. `js/elec.js` (`DEV`) has each type's default size, height, mount and load; `deviceInit(dev, fields)` makes one.
+- `mount`: `wall` (the center sits `d/2` off the room's wall face, `rot` faces it into the room; `z` is the bottom of the plate), `ext` (on the outside of the siding, facing out), `ceiling` (`z` = ceiling height − `h`), `floor` (`z` 0), or `cabinet` (on the side of a cabinet or the island).
+- `circuit`: a circuit id, or `""` when not known. `va`: the rated load in watts for lights and fixed equipment, or what is planned to plug into a receptacle.
+- Switches carry `gang` (switches in the box) and `controls`: the ids of the lights and fans they run.
+- `verified`: checked on site. Devices never block furniture and are not measured to as neighbors.
+
+### circuits
+```json
+{ "id": "24", "kind": "circuit", "name": "Receptacles: primary bedroom, living room, den", "amps": 15, "volts": 120, "poles": 1,
+  "gfci": false, "afci": true, "slot": "", "note": "", "confirmed": false }
+```
+- `id` is the number on the panel (a string). `confirmed: true` means the owner checked it at the panel; an update's `update` and `add` with `replace` leave a confirmed circuit alone unless `force`.
 
 ### rulers (rulers and spans drawn on the plan, an elevation or in 3D)
 ```json
@@ -136,10 +157,10 @@ Lines are stored flat. A line with a `parent` is a step under that line, to any 
   "links": [{ "url": "https://www.ikea.com/...", "title": "Shelf" }], "ref": "ob:fx3", "collapsed": false,
   "created": "2026-12-06T02:00:00Z", "updated": "2026-12-06T02:00:00Z" }
 ```
-- `space`: `house` (whole house), a room id, or `outside`. A step always has its parent's space.
+- `space`: `house` (whole house), a room id, `outside`, or `elec` (the Electrical list). A step always has its parent's space.
 - `tag`: `todo`, `buy`, `furniture`, `project`, `addition`, `mod`, `custom`, `idea`, or null. `qty` × `cost` (dollars each) adds up the to-buy total for a space.
 - `links`: web (`http`, `https`), `mailto:` and `tel:` only. A bare address such as `ikea.com/p/1` becomes `https://ikea.com/p/1`; anything else is dropped.
-- `ref`: optional item the line is about (`ob:`, `op:`, `ft:`, `rm:`, `st:`). It shows as a chip that selects the item.
+- `ref`: optional item the line is about (`ob:`, `op:`, `ft:`, `rm:`, `st:`, `ci:`). It shows as a chip that selects the item.
 - `images`: ids in the device's photo store (see below). The project holds only the ids.
 - Checking a line checks its steps. `updated` decides which copy wins when lists from two devices are merged.
 
@@ -185,9 +206,9 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 
 | op | fields | does |
 |---|---|---|
-| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes`, `rulers` or `lists`. A list line needs `text`, a link or an image; `id` is optional, `space` defaults to `house`, `parent` nests it under a line (in the update or already on the device), `after` places it after a sibling. A line whose id already exists is skipped. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
+| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes`, `rulers`, `circuits` or `lists`. A list line needs `text`, a link or an image; `id` is optional, `space` defaults to `house`, `parent` nests it under a line (in the update or already on the device), `after` places it after a sibling. A line whose id already exists is skipped. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
 | `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
-| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). List lines take `li:<id>` (for example `set: { "done": true }`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
+| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`, `pinned`). List lines take `li:<id>` (for example `set: { "done": true }`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
 | `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
 | `measure` | `ref`, `key`, `val`, `note?`, `force?` | Record a field measurement. Skipped if already measured unless `force`. Use only for numbers the owner measured. |
 | `remove` | `ref`, `force?` | Remove an item (`li:<id>` removes a line with its steps). Skipped if it has measurements or is locked unless `force`. |
@@ -209,6 +230,8 @@ node tools/seed-diff.mjs /tmp/seed-old.json data/seed.json 2026-12-06-production
 node tools/validate-update.mjs updates/2026-12-06-production-drawings.json --base /tmp/seed-old.json
 ```
 Add the update's id to `appliedUpdates` in the builder, so new installs that already have it are not offered it.
+
+The electrical plan works the same way from its own source: `tools/electrical.mjs` holds the readings of the factory electrical sheet (each device's spot on the drawing, type and circuit number) and the circuit list, moves wall devices onto their wall faces, guesses switch legs, and writes `updates/2026-12-06-electrical.json`. `tools/build-seed.mjs` applies that update to the starting plan, so new installs have it and projects in use are offered it as a design update.
 
 ### Examples
 

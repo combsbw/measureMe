@@ -13,6 +13,8 @@ import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elev
 import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lists.js';
 import { gcMedia } from './media.js';
 import { mediaIds } from './listmodel.js';
+import { renderElecHome, bindElec, openAddDevice } from './elecui.js';
+import { isDevice, devicesOn, sortedCircuits, circuitColor } from './elec.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -25,7 +27,7 @@ const PREFS_KEY = 'mm-ui';
 const app = {
   p: null, scene: null, sel: null, room: null, view: 'plan', kp: null, dragTemp: null,
   tool: null, mdraft: null, mstart: null, mpreview: null, rulerEdit: null, rulerPick: null, calc: null, needSet: null,
-  ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
+  ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, elecLinks: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
   sheet: 'peek', undo: [], redo: [], photos: [],
 };
 window.__mm = app;
@@ -94,12 +96,21 @@ function refBox(ref) {
   if (it.kind === 'opening') { const o = sc.openings.find((x) => x.ref === ref); return grow(m.bbox([o.a, o.b]), 90); }
   if (it.kind === 'structure') return grow(m.bbox(sc.structures.find((x) => x.ref === ref).corners), 60);
   if (it.kind === 'feature') { const f = sc.features.find((x) => x.ref === ref); return grow(sc.rooms.find((r) => r.item === f.room).g.bbox, 30); }
-  if (it.kind === 'object') return grow(sc.objects.find((x) => x.ref === ref).box, 70);
+  if (it.kind === 'object') return grow(sc.objects.find((x) => x.ref === ref).box, isDevice(it) ? 110 : 70);
+  if (it.kind === 'circuit') { const ds = devicesOn(app.p, it.id); return ds.length ? grow(m.bbox(ds.map((o) => [o.x, o.y])), 60) : null; }
   if (it.kind === 'ruler' && it.view === 'plan') { const E = rulerEnds(app, it); return grow(m.bbox(E.pts), 60); }
   return null;
 }
 app.select = (ref, opts = {}) => {
   if (ref && !m.getItem(app.p, ref)) ref = null;
+  // a device just added pins itself once it is placed and something else is picked
+  if (app.sel && app.sel !== ref && app.sel.startsWith('ob:')) {
+    const prev = m.getItem(app.p, app.sel);
+    if (prev && prev.fresh) { delete prev.fresh; prev.pinned = true; saveProject(app.p); }
+  }
+  if (ref && ref.startsWith('ci:') && app.view !== 'elec') { app.sel = ref; app.setView('elec'); return; }
+  // Electric view: tapping empty floor with the schedule put away brings it back
+  if (!ref && !app.sel && app.view === 'elec' && app.sheet === 'closed') app.sheet = 'peek';
   if (app.rulerPick && ref !== 'ru:' + app.rulerPick.id) app.rulerPick = null;
   app.sel = ref;
   if (ref) app.sheet = opts.full ? 'full' : app.sheet === 'full' ? 'full' : 'peek';
@@ -107,7 +118,7 @@ app.select = (ref, opts = {}) => {
   if (ref && ref.startsWith('rm:') && opts.focus) app.room = ref.slice(3);
   if (ref && app.view === 'elev' && !opts.keepView) syncElevToSel();
   app.render();
-  if (opts.fit && app.view === 'plan') { const bb = refBox(ref); if (bb) requestAnimationFrame(() => app.planView.fitBox(bb)); }
+  if (opts.fit && isPlanView()) { const bb = refBox(ref); if (bb) requestAnimationFrame(() => app.planView.fitBox(bb)); }
 };
 function syncElevToSel() {
   const it = m.getItem(app.p, app.sel);
@@ -118,24 +129,28 @@ function syncElevToSel() {
 app.focusRoom = (id) => {
   app.room = id; app.sel = 'rm:' + id; app.ui.elevEdge = 0; app.sheet = 'peek';
   app.render();
-  requestAnimationFrame(() => { const bb = refBox('rm:' + id); if (bb && app.view === 'plan') app.planView.fitBox(bb, 40); });
+  requestAnimationFrame(() => { const bb = refBox('rm:' + id); if (bb && isPlanView()) app.planView.fitBox(bb, 40); });
 };
 app.unfocus = () => {
   app.room = null; app.sel = null;
   app.render();
   requestAnimationFrame(() => app.planView.fitHouse());
 };
+const isPlanView = () => app.view === 'plan' || app.view === 'elec';
+app.isPlanView = isPlanView;
 app.setView = (v) => {
   app.view = v;
   // a half-drawn ruler belongs to the view it was started in
   if (app.mdraft && (app.mdraft.view === '3d') !== (v === '3d')) app.mdraft = null;
   app.mstart = null; app.mpreview = null;
   document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
-  $('#plan').toggleAttribute('hidden', v !== 'plan'); $('#elev').toggleAttribute('hidden', v !== 'elev'); $('#three').toggleAttribute('hidden', v !== '3d');
+  $('#plan').toggleAttribute('hidden', v !== 'plan' && v !== 'elec'); $('#elev').toggleAttribute('hidden', v !== 'elev'); $('#three').toggleAttribute('hidden', v !== '3d');
+  document.body.classList.toggle('elec-view', v === 'elec');
+  $('#btnAdd').setAttribute('aria-label', v === 'elec' ? 'Add a device' : 'Add an item');
   savePrefs();
   if (v === 'elev' && app.sel) syncElevToSel();
   if (v === '3d') ensure3D().then(() => app.render());
-  else { app.render(); (v === 'plan' ? app.planView : app.elevView).pz.shown(); }
+  else { app.render(); (v === 'elev' ? app.elevView : app.planView).pz.shown(); }
 };
 let v3promise = null;
 function ensure3D() {
@@ -239,7 +254,7 @@ app.peekGuide = (ref, key, mode, inset = 0) => {
   if (mode === 'dock') {
     // beside a docked keypad only bring it into view, never change views
     if (g.view !== app.view || (g.view === 'elev' && !sameCtx(g.ctx, elevCtx(app)))) return;
-  } else if (g.view === 'plan' && app.view !== 'plan') { save(); app.setView('plan'); }
+  } else if (g.view === 'plan' && !isPlanView()) { save(); app.setView('plan'); }
   else if (g.view === 'elev' && (app.view !== 'elev' || !sameCtx(g.ctx, elevCtx(app)))) {
     save();
     if (g.ctx.room != null) { app.room = g.ctx.room; app.ui.elevEdge = g.ctx.edge; } else { app.room = null; app.ui.elevWall = g.ctx.wall; }
@@ -296,6 +311,7 @@ app.placeItem = (ref, how) => {
   const it = m.getItem(app.p, ref);
   if (!it) return;
   if (it.locked) { app.toast(`${it.name} is locked`); return; }
+  if (it.pinned) { app.pinnedToast(ref); return; }
   if (posMeasured(it)) { app.toast('Its position is measured. Clear the position measurements to move it.'); return; }
   const before = app.undo.length;
   app.commit(PLACE_LABEL[how] || 'Place item', (pp) => {
@@ -458,15 +474,23 @@ function placeClear(p, o, x, y) {
 app.placeClear = placeClear;
 // after a turn or a new size
 app.settle = (p, o) => { if (app.noOverlap() && m.settleInPlace(p, m.derive(p), o) === 'moved') { const r = m.roomOfPoint(p, [o.x, o.y]); o.room = r ? r.id : o.room; m.syncObjDims(p, o); app.toast('Moved a little so it does not overlap'); } };
-app.moveObject = (id, x, y) => {
+app.moveObject = (id, x, y, rot) => {
   app.dragObs = null;
   app.commit('Move item', (p) => {
     const o = p.objects.find((q) => q.id === id);
     o.x = Math.round(x * 16) / 16; o.y = Math.round(y * 16) / 16;
+    if (rot != null) o.rot = rot;
     const r = m.roomOfPoint(p, [o.x, o.y]);
-    o.room = r ? r.id : null;
+    // a wall device sits in the wall line, so keep its room unless it clearly moved into another
+    o.room = r ? r.id : isDevice(o) && (o.mount || 'wall') !== 'ext' ? o.room : null;
     m.syncObjDims(p, o);
   });
+};
+
+// Pinned items do not move by drag or one-tap placement; offer to unpin.
+app.pinnedToast = (ref) => {
+  const it = m.getItem(app.p, ref);
+  app.toast(`${it ? it.name : 'This item'} is pinned in place`, 'Unpin', () => app.commit('Unpin', (p) => { const o = m.getItem(p, ref); if (o) o.pinned = false; }));
 };
 
 /* ---------- chrome ---------- */
@@ -496,6 +520,7 @@ function renderCtx() {
   const room = app.room && p.rooms.find((r) => r.id === app.room);
   if (room) h += `<button class="chip back" data-c="unfocus">${ICON.back}House</button><span class="chip crumb">${esc(room.name)}</span><span class="ctx-sep"></span>`;
   const rulersChip = `<button class="chip" data-c="rulers" aria-pressed="${p.settings.showRulers !== false}">Rulers</button>`;
+  const elecChip = `<button class="chip" data-c="devices" aria-pressed="${!!p.settings.showDevices}">Electrical</button>`;
   const onStyle = 'style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600"';
   const pk = app.rulerPick && m.getItem(p, 'ru:' + app.rulerPick.id);
   if (pk) {
@@ -517,9 +542,15 @@ function renderCtx() {
     }
     h += '<span class="ctx-sep"></span>';
   }
-  if (app.view === 'plan') {
+  if (app.view === 'elec') {
+    // trace one circuit at a time; the chips are the panel schedule in short
+    const cur = app.sel && app.sel.startsWith('ci:') ? app.sel.slice(3) : null;
+    h += `<button class="chip" data-c="ckt" data-v="" aria-pressed="${!cur}">All circuits</button>`;
+    h += sortedCircuits(p).map((c) => `<button class="chip ckt-chip" data-c="ckt" data-v="${esc(c.id)}" aria-pressed="${cur === String(c.id)}" title="${esc(c.name)}"><i class="cdot" style="background:${circuitColor(c.id)}"></i>${esc(c.id)}</button>`).join('');
+    h += `<span class="ctx-sep"></span><button class="chip" data-c="links" aria-pressed="${app.ui.elecLinks !== false}">Switch legs</button><button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
+  } else if (app.view === 'plan') {
     h += `<button class="chip" data-c="color" data-v="status" aria-pressed="${app.ui.color === 'status'}">Status</button><button class="chip" data-c="color" data-v="finish" aria-pressed="${app.ui.color === 'finish'}">Colors</button>`;
-    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
+    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + elecChip + rulersChip;
     if (room) h += `<span class="ctx-sep"></span><button class="chip" data-c="view" data-v="elev">Walls</button><button class="chip" data-c="view" data-v="3d">3D</button>`;
   } else if (app.view === 'elev') {
     if (room) {
@@ -528,15 +559,15 @@ function renderCtx() {
     } else {
       h += `<span class="ctx-label">Seen from outside</span>` + [['front', 'Front'], ['right', 'Right end'], ['back', 'Back'], ['left', 'Left end']].map(([w, n]) => `<button class="chip" data-c="wall" data-v="${w}" aria-pressed="${app.ui.elevWall === w}">${n}</button>`).join('');
     }
-    h += '<span class="ctx-sep"></span>' + rulersChip;
+    h += '<span class="ctx-sep"></span>' + elecChip + rulersChip;
   } else {
     const d = app.ui.d3;
     if (!room) h += `<button class="chip" data-c="d3" data-v="shell" aria-pressed="${d.shell}">Siding</button><button class="chip" data-c="d3" data-v="roof" aria-pressed="${d.roof}">Roof</button>`;
     h += `<button class="chip" data-c="d3" data-v="dims" aria-pressed="${!!d.dims}">Sizes</button><button class="chip" data-c="d3" data-v="ceiling" aria-pressed="${d.ceiling}">Ceiling</button><button class="chip" data-c="d3" data-v="labels" aria-pressed="${d.labels}">Labels</button>`;
-    h += `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip;
+    h += elecChip + `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip;
   }
   bar.innerHTML = h;
-  const pr = bar.querySelector('[data-c="edge"][aria-pressed="true"],[data-c="wall"][aria-pressed="true"]');
+  const pr = bar.querySelector('[data-c="edge"][aria-pressed="true"],[data-c="wall"][aria-pressed="true"],[data-c="ckt"][aria-pressed="true"]');
   if (pr) bar.scrollLeft = Math.max(0, pr.offsetLeft - bar.clientWidth / 2 + pr.offsetWidth / 2);
 }
 
@@ -550,14 +581,20 @@ function renderProgress() {
 
 function renderSheet() {
   const sh = $('#sheet');
-  const ref = app.sel || (app.room ? 'rm:' + app.room : null);
+  let ref = app.sel || (app.room ? 'rm:' + app.room : null);
+  // the Electric view with nothing picked: the panel schedule and tools
+  const home = app.view === 'elec' && (!ref || !m.getItem(app.p, ref) || ref.startsWith('rm:'));
+  if (home) ref = app.sheet === 'closed' ? null : 'elec:home';
   document.body.classList.toggle('no-sel', !ref);
-  if (!ref || !m.getItem(app.p, ref)) { sh.hidden = true; positionFabs(); return; }
+  if (!ref || (!home && !m.getItem(app.p, ref))) { sh.hidden = true; positionFabs(); return; }
   sh.hidden = false;
   sh.classList.toggle('peek', app.sheet === 'peek');
   const keep = app.sheet === 'peek' || app.lastSheetRef !== ref ? 0 : $('#sheetBody').scrollTop;
   app.lastSheetRef = ref;
-  $('#sheetBody').innerHTML = renderInspector(app, ref);
+  const ae = document.activeElement;
+  // do not redraw under a calculator field being typed in
+  if (home && ae && ae.dataset && ae.dataset.ec && $('#sheetBody').contains(ae)) { positionFabs(); return; }
+  $('#sheetBody').innerHTML = home ? renderElecHome(app) : renderInspector(app, ref);
   $('#sheetBody').scrollTop = keep;
   positionFabs();
 }
@@ -588,7 +625,7 @@ app.render = () => {
   renderProgress();
   renderCtx();
   renderSheet();
-  if (app.view === 'plan') app.planView.render();
+  if (isPlanView()) app.planView.render();
   else if (app.view === 'elev') app.elevView.render();
   else if (app.view3d) app.view3d.rebuild();
   savePrefs();
@@ -609,7 +646,7 @@ function bindSheet() {
     const dy = e.clientY - y0; y0 = null;
     if (!moved) app.sheet = app.sheet === 'peek' ? 'full' : 'peek';
     else if (dy < -30) app.sheet = 'full';
-    else if (dy > 30) { if (app.sheet === 'full') app.sheet = 'peek'; else { app.sel = null; if (app.room) app.unfocus(); } }
+    else if (dy > 30) { if (app.sheet === 'full') app.sheet = 'peek'; else if (app.view === 'elec' && !app.sel) app.sheet = 'closed'; else { app.sel = null; if (app.room) app.unfocus(); } }
     app.render();
   });
 }
@@ -636,6 +673,7 @@ async function boot() {
   app.planView = new PlanView($('#plan'), app);
   app.elevView = new ElevView($('#elev'), app);
   bindInspector(app, $('#sheetBody'));
+  bindElec(app, $('#sheetBody'));
   bindSheet();
   initLists(app);
 
@@ -652,6 +690,9 @@ async function boot() {
     else if (c === 'draft-undo') app.undoPoint();
     else if (c === 'draft-finish') app.finishDraft();
     else if (c === 'draft-cancel') app.cancelDraft();
+    else if (c === 'ckt') { if (v) app.select('ci:' + v, { fit: false }); else app.select(null); }
+    else if (c === 'links') { app.ui.elecLinks = app.ui.elecLinks === false; app.render(); }
+    else if (c === 'devices') app.commit(app.p.settings.showDevices ? 'Hide electrical' : 'Show electrical', (pp) => { pp.settings.showDevices = !pp.settings.showDevices; });
     else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
     else if (c === 'tool-off') app.setTool(null);
     else if (c === 'pick-done') { app.rulerPick = null; app.render(); }
@@ -662,13 +703,13 @@ async function boot() {
   document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => app.setView(b.dataset.view)));
   $('#btnMenu').addEventListener('click', () => openMenu(app));
   $('#btnProgress').addEventListener('click', () => openVerifyList(app));
-  $('#btnAdd').addEventListener('click', () => openAddItem(app));
+  $('#btnAdd').addEventListener('click', () => (app.view === 'elec' ? openAddDevice(app) : openAddItem(app)));
   $('#btnRuler').addEventListener('click', () => app.setTool('ruler'));
   $('#btnSpan').addEventListener('click', () => app.setTool('span'));
   $('#btnUndo').addEventListener('click', () => app.doUndo());
   $('#btnRedo').addEventListener('click', () => app.doRedo());
   $('#btnFit').addEventListener('click', () => {
-    if (app.view === 'plan') { const bb = app.room ? refBox('rm:' + app.room) : null; if (bb) app.planView.fitBox(bb, 40); else app.planView.fitHouse(); }
+    if (isPlanView()) { const bb = app.room ? refBox('rm:' + app.room) : null; if (bb) app.planView.fitBox(bb, 40); else app.planView.fitHouse(); }
     else if (app.view === 'elev') app.elevView.fit();
     else app.view3d && app.view3d.fit();
   });
@@ -687,17 +728,17 @@ async function boot() {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ru:')) app.deleteRuler(app.sel);
     else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel && app.sel.startsWith('ob:')) {
       const o = m.getItem(app.p, app.sel);
-      if (o && !o.locked && !o.track) { app.commit('Delete item', (p) => { p.objects = p.objects.filter((x) => x.id !== o.id); }); app.select(null); }
+      if (o && !o.locked && !o.track && !o.pinned) { app.commit('Delete item', (p) => { p.objects = p.objects.filter((x) => x.id !== o.id); }); app.select(null); }
     }
   });
   window.addEventListener('resize', () => { app.render(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush().catch(() => {}); });
 
   const saved = (() => { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}').view; } catch (e) { return null; } })();
-  app.setView(saved === 'elev' || saved === '3d' ? saved : 'plan');
+  app.setView(saved === 'elev' || saved === '3d' || saved === 'elec' ? saved : 'plan');
   requestAnimationFrame(() => { app.planView.fitHouse(); app.render(); });
   // a view keeps its scale and center when the screen turns or resizes
-  window.addEventListener('resize', () => { if (app.view === 'plan') app.planView.pz.apply(); else if (app.view === 'elev') app.elevView.pz.apply(); });
+  window.addEventListener('resize', () => { if (isPlanView()) app.planView.pz.apply(); else if (app.view === 'elev') app.elevView.pz.apply(); });
   persist();
   loadPhotos(app);
   setTimeout(cleanMedia, 5000);

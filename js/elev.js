@@ -1,6 +1,8 @@
 // Elevations: exterior walls seen from outside, or a room's wall seen from inside.
 // World units are inches; screen y is -z.
 import * as m from './model.js';
+import { plateSvg } from './elecdraw.js';
+import { DEV } from './elec.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { palette, dimChain, dimState } from './plan.js';
@@ -109,6 +111,17 @@ export function drawElev(app, s, pal) {
       if (st.item.type === 'awning') h += `<g data-ref="${st.ref}">${rect(x0, top, x1, top + 5, `fill="${col}" opacity="0.85"`)}</g>`;
       else h += `<g data-ref="${st.ref}">${rect(x0, -fh, x1, top, `fill="${col}" stroke="${sel === st.ref ? pal.sel : pal.faint}" stroke-width="${1.4 * k}"`)}</g>`;
     }
+    // outdoor lights and receptacles on this face (Electrical layer)
+    if (p.settings.showDevices) {
+      for (const so of sc.objects) {
+        const o = so.item;
+        if (!o.dev || (o.mount || DEV[o.dev].mount) !== 'ext') continue;
+        const face = o.y <= 0.5 ? 'back' : o.y >= M.D - 0.5 ? 'front' : o.x <= 0.5 ? 'left' : o.x >= M.L - 0.5 ? 'right' : null;
+        if (face !== w) continue;
+        const t = w === 'back' || w === 'front' ? o.x : o.y, cx = X(t);
+        h += `<g data-ref="${so.ref}">${plateSvg(o, cx - o.w / 2, cx + o.w / 2, o.z || 0, (o.z || 0) + o.h, k, pal, sel === so.ref)}</g>`;
+      }
+    }
     const [cl, cr] = SEEN[w];
     for (const [c, x] of [[cl, 0], [cr, len]]) {
       h += `<g pointer-events="none"><circle cx="${x}" cy="${fh + 26 * k}" r="${10 * k}" fill="${pal.ink}"/><text x="${x}" y="${fh + 26.5 * k}" font-size="${12 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.surface}" font-family="Barlow Condensed, system-ui" font-weight="700">${c}</text></g>`;
@@ -187,9 +200,23 @@ export function drawElev(app, s, pal) {
   }
   // objects near this wall
   const near = [];
+  const plates = [];
   for (const so of sc.objects) {
     const o = so.item;
     const ds2 = so.corners.map((c) => (c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
+    if (o.dev) {
+      // Electrical layer: plates on this wall face, and vents in the floor along it
+      if (!p.settings.showDevices) continue;
+      const mount = o.mount || DEV[o.dev].mount;
+      const dc = (o.x - e.a[0]) * e.n[0] + (o.y - e.a[1]) * e.n[1];
+      if (mount === 'wall' ? dc < -0.5 || dc > 6 : mount === 'floor' ? dc < 0 || dc > 30 : true) continue;
+      if (mount === 'wall' && o.room && o.room !== room.id) continue;
+      const xs = so.corners.map((c) => X(c)), x0 = Math.min(...xs), x1 = Math.max(...xs);
+      if (x1 < 0 || x0 > len) continue;
+      const cxx = (x0 + x1) / 2, ww = mount === 'floor' ? x1 - x0 : o.w;
+      plates.push({ so, x0: cxx - ww / 2, x1: cxx + ww / 2, z0: mount === 'floor' ? 0 : o.z || 0, z1: mount === 'floor' ? 1.5 : (o.z || 0) + o.h });
+      continue;
+    }
     const dmin = Math.min(...ds2), dmax = Math.max(...ds2);
     if (dmax < -1 || dmin > 60) continue;
     const xs = so.corners.map((c) => X(c));
@@ -214,6 +241,7 @@ export function drawElev(app, s, pal) {
     if (o.label !== false || isSel) h += `<text x="${(x0 + x1) / 2}" y="${-(z0 + o.h / 2)}" font-size="${10.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}" pointer-events="none">${esc(o.name)}</text>`;
     h += '</g>';
   }
+  for (const pl of plates) h += `<g data-ref="${pl.so.ref}">${plateSvg(pl.so.item, pl.x0, pl.x1, pl.z0, pl.z1, k, pal, sel === pl.so.ref)}</g>`;
   // dims: wall length and ceiling height
   h += dimChain(null, [0, 8], [1, 0], [0, 1], 22, [{ t0: 0, t1: len, label: fmtDim(len), ref: rref, key: 'e' + idx, state: ds(rref, 'e' + idx) }], s, pal);
   h += dimChain(null, [0, 0], [0, -1], [-1, 0], 26, [{ t0: 0, t1: H, label: fmtDim(H), ref: rref, key: 'h', state: ds(rref, 'h') }], s, pal);

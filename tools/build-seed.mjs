@@ -3,7 +3,8 @@
 // 1-A4 production plan, 1-A3 approval plan, 5-A and 5-B kitchen, 7-A lavy, 9-A utility, 10-B mantel.
 // Every dimension starts as a plan value with no measurement (unverified).
 // Run: node tools/build-seed.mjs
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { applyUpdate } from '../js/updates.js';
 import { roomGeom, houseM, polyArea, pointInPoly, dim } from '../js/model.js';
 
 const L = 912, D = 360, EXT = 6.5, INT = 2;
@@ -226,7 +227,7 @@ const project = {
     locked: false,
   },
   // design updates already folded into this starting plan (so new installs are not offered them)
-  openings, structures, rooms: [], objects: [], finishes: [], rulers: [], appliedUpdates: ['2026-12-06-production-drawings'],
+  openings, structures, rooms: [], objects: [], finishes: [], rulers: [], appliedUpdates: ['2026-12-06-production-drawings'], circuits: [],
 };
 
 for (const R of rooms) {
@@ -351,7 +352,7 @@ const objBB = (o) => {
   return [Math.min(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1]))];
 };
 for (const f of fixtures) {
-  const o = Object.assign({ kind: 'object', z: 0, rot: 0, opacity: 1, wire: false, top: null, label: true, track: true, locked: false, note: '' }, f);
+  const o = Object.assign({ kind: 'object', z: 0, rot: 0, opacity: 1, wire: false, top: null, label: true, track: true, locked: false, pinned: true, note: '' }, f);
   if (o.color === 'f:mirror') o.opacity = 0.9;
   if (o.track) {
     o.note = o.note ? o.note + ' Measure to lock in.' : 'Position from the plan. Measure to lock in.';
@@ -361,6 +362,16 @@ for (const f of fixtures) {
     o.dims = { w: dim(o.w), d: dim(o.d), h: dim(o.h), z: dim(o.z), offL: dim(r16(bb[0] - rb[0])), offB: dim(r16(bb[1] - rb[1])) };
   } else o.dims = null;
   project.objects.push(o);
+}
+
+/* ---------- electrical sheet (tools/electrical.mjs writes the update; new installs start with it) ---------- */
+const elecFile = new URL('../updates/2026-12-06-electrical.json', import.meta.url);
+if (existsSync(elecFile)) {
+  project.lists = project.lists || [];
+  const res = applyUpdate(project, JSON.parse(readFileSync(elecFile, 'utf8')));
+  if (res.skipped.length) console.warn('electrical skipped', res.skipped);
+  project.meta.notes = (project.meta.notes || []).filter((n) => n.from !== '2026-12-06-electrical');
+  console.log('electrical', res.applied.length, 'added');
 }
 
 /* ---------- sanity ---------- */

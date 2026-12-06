@@ -29,6 +29,7 @@ export function refOf(it) {
     case 'feature': return 'ft:' + it.id;
     case 'object': return 'ob:' + it.id;
     case 'ruler': return 'ru:' + it.id;
+    case 'circuit': return 'ci:' + it.id;
   }
   return null;
 }
@@ -43,6 +44,7 @@ export function getItem(p, ref) {
   if (t === 'ob') return p.objects.find((o) => o.id === id) || null;
   if (t === 'ru') return (p.rulers || []).find((o) => o.id === id) || null;
   if (t === 'li') return (p.lists || []).find((o) => o.id === id) || null;
+  if (t === 'ci') return (p.circuits || []).find((o) => String(o.id) === id) || null;
   if (t === 'ft') {
     for (const r of p.rooms) { const f = (r.features || []).find((x) => x.id === id); if (f) return f; }
   }
@@ -381,7 +383,11 @@ export function checks(p, ref) {
 /* ---------------- migration ---------------- */
 // Bring a saved project up to date with the current data model.
 export function migrate(p) {
-  for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'lists', 'appliedUpdates']) p[k] = p[k] || [];
+  for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'lists', 'appliedUpdates', 'circuits']) p[k] = p[k] || [];
+  // Position lock ("pinned"), separate from the measurement lock. Built-ins and other items that came
+  // with the plan start pinned so they are not dragged by accident; items made on this device do not.
+  for (const o of p.objects) if (o.pinned == null) o.pinned = !!o.dev || !USER_ID.test(o.id || '');
+  for (const c of p.circuits) { c.kind = 'circuit'; c.id = String(c.id); }
   // list lines from any source get every field they need
   p.lists = p.lists.filter((x) => x && x.id).map((x) => makeItem(x));
   p.settings = p.settings || {};
@@ -701,7 +707,7 @@ export function snapObject(p, scene, o, x, y, opt = {}) {
       }
     }
     for (const so of scene.objects) {
-      if (so.item.id === o.id) continue;
+      if (so.item.id === o.id || !!so.item.dev !== !!o.dev) continue; // wall devices only line up with each other
       xs.push({ v: so.box[0], r: [so.box[1], so.box[3]] }, { v: so.box[2], r: [so.box[1], so.box[3]] });
       ys.push({ v: so.box[1], r: [so.box[0], so.box[2]] }, { v: so.box[3], r: [so.box[0], so.box[2]] });
     }
@@ -748,6 +754,7 @@ export function clearances(p, scene, o, opt = {}) {
     for (const so of scene.objects) {
       const q = so.item;
       if (q.id === o.id || q.h < 1.5) continue; // rugs lie under things
+      if (!!q.dev !== !!o.dev) continue; // outlets and vents never block furniture, and furniture is not measured to them
       const qz0 = q.z || 0, qz1 = qz0 + q.h;
       if (qz1 <= z0 + 0.5 || qz0 >= z1 - 0.5) continue; // different heights: an upper cabinet over a counter
       const C = so.corners.map(toL);
@@ -788,7 +795,8 @@ export function clearances(p, scene, o, opt = {}) {
 // Things an item cannot pass through, as convex outlines on the plan: other items at an
 // overlapping height, wall bodies (open through doorways), baseboards for floor-level items,
 // and window and door casings at their heights. Window coverings, wireframes and rugs are exempt.
-export const physical = (o) => !o.wire && o.cat !== 'covering' && o.h >= 1.5;
+// Electrical devices and vents sit on or in a wall, floor or ceiling, so they never block anything.
+export const physical = (o) => !o.wire && !o.dev && o.cat !== 'covering' && o.h >= 1.5;
 export function obstacles(p, scene, o) {
   const out = [];
   if (!physical(o)) return out;
@@ -921,6 +929,8 @@ export function settleInPlace(p, scene, o) {
 // Loose floor items stop at the baseboard, the rest go to the wall face.
 export function wallStop(p, o) { const T = trimSpec(p); return !o.track && (o.z || 0) < T.bh ? T.bt : 0; }
 
+// ids made by newId('o') on a device: 'o' + time + random
+export const USER_ID = /^o[0-9a-z]{10,}$/;
 export function newId(prefix = 'o') {
   return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 }
@@ -930,7 +940,7 @@ export function newObject(p, init = {}) {
     id: newId('o'), kind: 'object', name: 'New item', cat: 'furniture', room: null,
     x: 0, y: 0, z: 0, w: 36, d: 24, h: 30, rot: 0,
     color: '#7E95AD', opacity: 0.9, wire: false, top: null, label: true,
-    track: false, dims: null, locked: false, note: '',
+    track: false, dims: null, locked: false, pinned: false, note: '',
   }, init);
   if (!o.room) { const r = roomOfPoint(p, [o.x, o.y]); o.room = r ? r.id : null; }
   return o;

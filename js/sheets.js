@@ -14,9 +14,9 @@ import { mergeProject, mergeListLines, undoMerge, receiptText, receiptCount, new
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.6.0';
+export const APP_VERSION = '1.7.0';
 
-function sheet(title, sub, body, label) {
+export function sheet(title, sub, body, label) {
   const w = document.createElement('div');
   w.className = 'modal';
   w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', label || title);
@@ -88,8 +88,9 @@ export function openMenu(app) {
     ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
     ['lists', 'Lists and notes', `${(app.p.lists || []).filter((x) => !x.done).length} open · by room, with photos and links`],
     ['add', 'Add an item', 'Furniture, cabinets, appliances, coverings'],
+    ['elec', 'Electrical plan', `${app.p.objects.filter((o) => o.dev).length} outlets, switches, lights and vents · ${(app.p.circuits || []).length} circuits`],
     ['rulers', 'Rulers and spans', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
-    ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
+    ['png', 'Export picture (PNG)', 'The current plan, elevation, 3D or electrical view'],
     ['json', 'Export data file', 'Everything, with list photos. Back up or move to another device'],
     ['import', 'Import a file', 'Adds a measureMe data or lists file to yours, or applies a design update'],
     ...((app.p.imports || []).length ? [['imports', 'Past imports', `${app.p.imports.length} · undo one`]] : []),
@@ -105,7 +106,7 @@ export function openMenu(app) {
     w.remove();
     ({
       next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
-      lists: () => app.openLists(), add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app), imports: () => openImports(app),
+      lists: () => app.openLists(), add: () => openAddItem(app), elec: () => { app.sel = null; app.setView('elec'); }, rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app), imports: () => openImports(app),
       updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
     })[b.dataset.k]();
   });
@@ -348,7 +349,7 @@ export async function exportPNG(app) {
     if (app.view === '3d' && app.view3d) { await saveBlob(await app.view3d.png(), `measureMe-3d-${stamp()}.png`); return; }
     const pal = palette(true);
     let bb, inner;
-    if (app.view === 'plan') {
+    if (app.view === 'plan' || app.view === 'elec') {
       const sc = app.scene;
       if (app.room) bb = sc.rooms.find((r) => r.item.id === app.room).g.bbox.slice(); else bb = [0, 0, sc.M.L, sc.M.D];
       for (const st of app.room ? [] : sc.structures) { const b = m.bbox(st.corners); bb = [Math.min(bb[0], b[0]), Math.min(bb[1], b[1]), Math.max(bb[2], b[2]), Math.max(bb[3], b[3])]; }
@@ -370,7 +371,7 @@ async function finishPng(app, bb, s, inner, pal) {
   const W = Math.round((bb[2] - bb[0]) * s), H0 = Math.round((bb[3] - bb[1]) * s), band = 140, H = H0 + band;
   const k = 2 / s;
   const t = m.totals(app.p);
-  const title = `${app.p.name}${app.room ? ' · ' + (app.p.rooms.find((r) => r.id === app.room) || {}).name : ''} · ${app.view === 'plan' ? 'Plan' : 'Elevation'}`;
+  const title = `${app.p.name}${app.room ? ' · ' + (app.p.rooms.find((r) => r.id === app.room) || {}).name : ''} · ${app.view === 'plan' ? 'Plan' : app.view === 'elec' ? 'Electrical plan' : 'Elevation'}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${bb[0]} ${bb[1]} ${bb[2] - bb[0]} ${(bb[3] - bb[1]) + band / s}">
     <style>${EXPORT_CSS(pal)}</style><rect x="${bb[0]}" y="${bb[1]}" width="${bb[2] - bb[0]}" height="${bb[3] - bb[1] + band / s}" fill="#ffffff"/>${inner}
     <text x="${bb[0] + 24 * k}" y="${bb[3] + 30 * k}" font-size="${22 * k}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="${pal.ink}">${esc(title)}</text>

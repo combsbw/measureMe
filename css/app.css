@@ -534,3 +534,41 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; }
 .modal.kp-dock .modal-card { pointer-events: auto; width: 400px; max-height: none; height: 100%; border-radius: 0; border-left: 1px solid var(--line); box-shadow: -8px 0 28px rgba(0, 0, 0, .16); }
 .modal.kp-dock.kp-min { align-items: flex-end; }
 .modal.kp-dock.kp-min .modal-card { height: auto; border-radius: 16px 0 0 0; }
+
+/* ---------- Electric view ---------- */
+.seg button { white-space: nowrap; }
+.seg .short { display: none; }
+@media (max-width: 520px) {
+  .seg .full { display: none; }
+  .seg .short { display: inline; }
+  .seg button { padding: 7px 9px; letter-spacing: .02em; }
+}
+.cdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: 0; margin-right: 2px; box-shadow: 0 0 0 1.5px var(--surface); }
+.ckt-chip { gap: 5px; min-width: 44px; justify-content: center; font-weight: 600; }
+.list-item.ckt { grid-template-columns: 34px 1fr auto; }
+.cnum { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; font: 700 15px var(--display); color: #fff; background: var(--c); }
+.loadbar { position: relative; display: block; height: 6px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--line); overflow: hidden; margin-top: 5px; max-width: 260px; }
+.loadbar b { position: absolute; left: 80%; top: -1px; bottom: -1px; width: 1.5px; background: var(--muted); opacity: .7; }
+p .loadbar { display: inline-block; width: 160px; vertical-align: middle; margin: 0 8px 0 0; }
+.loadbar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.loadbar.high i { background: var(--warn); }
+.loadbar.over i { background: var(--bad); }
+.good { color: var(--ok); font-weight: 600; }
+.bad { color: var(--bad); font-weight: 600; }
+.ecalc details { border-top: 1px solid var(--line); padding: 8px 0; }
+.ecalc summary, .trouble summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.ecalc .fgrid { margin-top: 8px; }
+.fgrid.f4 { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.calc-out { margin: 10px 0 2px; font-size: 15px; }
+.calc-out small { color: var(--muted); font-size: 12px; }
+.trouble { border-top: 1px solid var(--line); padding: 6px 0; }
+.trouble summary { font-weight: 600; font-size: 15px; }
+.trouble ol { margin: 6px 0 8px; padding-left: 22px; font-size: 14px; }
+.trouble li { margin: 4px 0; }
+.pinbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface2); border: 1px solid var(--line); }
+.pinbar p { margin: 0; font-size: 14px; color: var(--muted); }
+.devgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.devpick { min-height: 56px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface2); padding: 8px 12px; font: inherit; color: var(--ink); }
+.devpick b { display: block; font-size: 15px; }
+.devpick small { color: var(--muted); font-size: 12px; }
+.devpick:active { background: var(--surface); }

@@ -4,9 +4,9 @@ import { getItem, featureRoom, newObject, makeTracked, syncObjDims, setSurface, 
 import { insertItem, removeItem, touchItem, ensureLists, spaces } from './listmodel.js';
 
 export const UPDATE_SCHEMA = 'measureme-update/1';
-const COLLECTIONS = ['objects', 'openings', 'structures', 'rooms', 'finishes', 'rulers', 'lists'];
+const COLLECTIONS = ['objects', 'openings', 'structures', 'rooms', 'finishes', 'rulers', 'lists', 'circuits'];
 const OPS = ['add', 'addFeature', 'update', 'setPlan', 'measure', 'remove', 'assign', 'setFinish', 'note'];
-const PROTECTED = new Set(['id', 'kind', 'dims', 'locked', 'lockedAt']);
+const PROTECTED = new Set(['id', 'kind', 'dims', 'locked', 'lockedAt', 'pinned']);
 
 export function validateUpdate(u) {
   const errs = [];
@@ -60,6 +60,7 @@ export function applyUpdate(p, u) {
   const ok = (m) => applied.push(m), skip = (m) => skipped.push(m);
   p.appliedUpdates = p.appliedUpdates || [];
   p.rulers = p.rulers || [];
+  p.circuits = p.circuits || [];
   ensureLists(p);
   const placed = new Set(), reshaped = new Set();
   followRooms(p, () => {
@@ -82,12 +83,15 @@ export function applyUpdate(p, u) {
           let item = JSON.parse(JSON.stringify(o.item));
           if (o.collection === 'objects') {
             placed.add(item.id);
+            if (item.pinned == null) item.pinned = true; // items from the plan start pinned in place
             item = newObject(p, item);
             if (item.track) { const dd = item.dims; item.dims = null; makeTracked(p, item); if (dd) Object.assign(item.dims, normDims(dd)); }
           } else if (o.collection === 'rulers') {
             item = Object.assign({ kind: 'ruler', name: '', view: 'plan', ctx: null, hidden: false }, item);
             if (!item.pts && item.a && item.b) { item.pts = [item.a, item.b]; delete item.a; delete item.b; }
             if (!Array.isArray(item.pts) || item.pts.length < 2) { skip(`${item.id} needs at least two points`); continue; }
+          } else if (o.collection === 'circuits') {
+            item = Object.assign({ name: 'Circuit ' + item.id, amps: 15, volts: 120, poles: 1, gfci: false, afci: false, slot: '', note: '', confirmed: false }, item, { id: String(item.id), kind: 'circuit' });
           } else if (o.collection === 'finishes') {
             item = Object.assign({ name: item.id, hex: '#999999', type: 'paint', brand: '', code: '', sheen: '', note: '', confirmed: false }, item);
           } else {
@@ -98,7 +102,7 @@ export function applyUpdate(p, u) {
           }
           if (i >= 0) {
             const old = list[i];
-            if (old.locked) { skip(`${o.item.id} is locked`); continue; }
+            if (old.locked || (o.collection === 'circuits' && old.confirmed)) { skip(`${o.item.id} is ${old.locked ? 'locked' : 'confirmed at the panel'}`); continue; }
             if (hasMeasure(old) && !o.force) { skip(`${old.name || old.id} has measurements, so it was not replaced`); continue; }
             // keep the owner's colors unless the update sets them
             if (!o.item.finish && old.finish) item.finish = old.finish;
@@ -121,6 +125,7 @@ export function applyUpdate(p, u) {
           const it = getItem(p, o.ref);
           if (!it) { skip(`No item ${o.ref}`); continue; }
           if (it.locked) { skip(`${it.name} is locked`); continue; }
+          if (it.kind === 'circuit' && it.confirmed && !o.force) { skip(`${it.name}: confirmed at the panel, kept`); continue; }
           const geo = GEOMETRY[it.kind] || [];
           const held = hasMeasure(it) && !o.force ? Object.keys(o.set || {}).filter((k) => geo.includes(k)) : [];
           if (held.length) skip(`${it.name || it.id}: kept its shape (${held.join(', ')}) because it has measurements`);
@@ -162,7 +167,7 @@ export function applyUpdate(p, u) {
           if (o.ref.startsWith('li:')) { removeItem(p, it.id); ok(`Removed list item ${it.text.slice(0, 40)}`); continue; }
           if (it.kind === 'feature') { const r = featureRoom(p, it.id); r.features = r.features.filter((f) => f !== it); }
           else if (it.kind === 'house') { skip('The house cannot be removed'); continue; }
-          else { const col = { opening: 'openings', structure: 'structures', room: 'rooms', object: 'objects', ruler: 'rulers' }[it.kind]; p[col] = p[col].filter((x) => x !== it); }
+          else { const col = { opening: 'openings', structure: 'structures', room: 'rooms', object: 'objects', ruler: 'rulers', circuit: 'circuits' }[it.kind]; p[col] = p[col].filter((x) => x !== it); }
           ok(`Removed ${it.name || it.id}`);
         } else if (o.op === 'assign') {
           const it = getItem(p, o.ref);

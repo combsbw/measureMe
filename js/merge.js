@@ -38,7 +38,7 @@ const sameRoom = (a, b) => lc(a.name) === lc(b.name) && JSON.stringify(a.anchor)
 const sameFeature = (a, b) => a.edge === b.edge && a.type === b.type && a.dims && b.dims && near(a.dims.fromStart && a.dims.fromStart.plan, b.dims.fromStart && b.dims.fromStart.plan, 1);
 
 export function mergeProject(p, inc) {
-  const rc = { rooms: [], features: [], openings: [], structures: [], objects: [], finishes: [], rulers: [], lists: [], dims: [], updates: [], dup: 0 };
+  const rc = { rooms: [], features: [], openings: [], structures: [], objects: [], finishes: [], rulers: [], circuits: [], lists: [], dims: [], updates: [], dup: 0 };
   // the house: only its measurements
   rc.dims.push(...fillDims('house', p.house, inc.house));
   const add = (coll, list, same, onExisting) => {
@@ -57,7 +57,7 @@ export function mergeProject(p, inc) {
       rc[coll].push(it.id);
     }
   };
-  p.finishes = p.finishes || []; p.rooms = p.rooms || []; p.openings = p.openings || []; p.structures = p.structures || []; p.objects = p.objects || []; p.rulers = p.rulers || [];
+  p.finishes = p.finishes || []; p.rooms = p.rooms || []; p.openings = p.openings || []; p.structures = p.structures || []; p.objects = p.objects || []; p.rulers = p.rulers || []; p.circuits = p.circuits || [];
   add('finishes', p.finishes, sameFinish);
   add('rooms', p.rooms, sameRoom, (room, raw) => {
     room.features = room.features || [];
@@ -74,6 +74,7 @@ export function mergeProject(p, inc) {
   add('structures', p.structures, sameStructure);
   add('objects', p.objects, sameObject);
   add('rulers', p.rulers, sameRuler);
+  add('circuits', p.circuits, (a, b) => String(a.id) === String(b.id));
   // list lines
   const L = mergeListLines(p, inc.lists || []);
   rc.lists = L.added; rc.dup += L.dup;
@@ -121,7 +122,7 @@ export function mergeListLines(p, incoming) {
 // filled in, unless they were changed since.
 export function undoMerge(p, rc) {
   const drop = (coll, ids) => { const s = new Set(ids); p[coll] = (p[coll] || []).filter((x) => !s.has(x.id)); };
-  for (const c of ['rooms', 'openings', 'structures', 'objects', 'finishes', 'rulers']) drop(c, rc[c] || []);
+  for (const c of ['rooms', 'openings', 'structures', 'objects', 'finishes', 'rulers', 'circuits']) drop(c, rc[c] || []);
   for (const [rid, fid] of rc.features || []) { const r = p.rooms.find((x) => x.id === rid); if (r) r.features = (r.features || []).filter((f) => f.id !== fid); }
   const gone = new Set(rc.lists || []);
   // steps added later under an imported line stay, moved up a level
@@ -137,11 +138,11 @@ export function undoMerge(p, rc) {
   return { kept };
 }
 export function receiptCount(rc) {
-  return ['rooms', 'openings', 'structures', 'objects', 'finishes', 'rulers', 'lists', 'features'].reduce((s, k) => s + (rc[k] || []).length, 0);
+  return ['rooms', 'openings', 'structures', 'objects', 'finishes', 'rulers', 'circuits', 'lists', 'features'].reduce((s, k) => s + (rc[k] || []).length, 0);
 }
 export function receiptText(rc) {
   const n = (k, one, many) => { const c = (rc[k] || []).length; return c ? `${c} ${c === 1 ? one : many}` : ''; };
   const parts = [n('rooms', 'room', 'rooms'), n('features', 'interior door', 'interior doors'), n('openings', 'window or door', 'windows and doors'), n('structures', 'structure', 'structures'),
-    n('objects', 'item', 'items'), n('finishes', 'finish', 'finishes'), n('rulers', 'ruler', 'rulers'), n('lists', 'list line', 'list lines'), n('dims', 'measurement', 'measurements'), n('photos', 'photo', 'photos')].filter(Boolean);
+    n('objects', 'item', 'items'), n('finishes', 'finish', 'finishes'), n('rulers', 'ruler', 'rulers'), n('circuits', 'circuit', 'circuits'), n('lists', 'list line', 'list lines'), n('dims', 'measurement', 'measurements'), n('photos', 'photo', 'photos')].filter(Boolean);
   return parts.length ? parts.join(', ') : 'Nothing new';
 }

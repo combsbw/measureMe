@@ -4,7 +4,7 @@
 //
 // item: { id, space, parent, order, text, done, doneAt, tag, qty, cost, images: [mediaId],
 //         links: [{ url, title }], ref, collapsed, created, updated }
-// space: 'house' (whole house, general), a room id, or 'outside'.
+// space: 'house' (whole house, general), a room id, 'outside', or 'elec' (the Electrical list).
 
 export const LISTS_SCHEMA = 'measureme-lists/1';
 export const TAGS = [
@@ -20,7 +20,7 @@ export const TAGS = [
 export const tagLabel = (id) => (TAGS.find((t) => t.id === id) || { label: '' }).label;
 
 export function spaces(p) {
-  return [{ id: 'house', name: 'Whole house' }, ...(p.rooms || []).map((r) => ({ id: r.id, name: r.name })), { id: 'outside', name: 'Outside' }];
+  return [{ id: 'house', name: 'Whole house' }, ...(p.rooms || []).map((r) => ({ id: r.id, name: r.name })), { id: 'outside', name: 'Outside' }, { id: 'elec', name: 'Electrical' }];
 }
 export const spaceName = (p, id) => (spaces(p).find((s) => s.id === id) || { name: id }).name;
 export const newListId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);

@@ -6,6 +6,8 @@ import { openColorPicker } from './color.js';
 import { confirmModal, openCopySizes } from './sheets.js';
 import { spaceOfRef } from './lists.js';
 import { kids, progress, spaceName } from './listmodel.js';
+import { renderDevice, renderCircuit } from './elecui.js';
+import { isDevice } from './elec.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
@@ -117,11 +119,17 @@ function roomExtras(app, ref, r) {
       return `<button class="list-item" data-a="sel" data-ref="${esc(hr)}">${ringSvg(st)}<span>${esc(it.name)}<small>Wall ${ei + 1} · ${statusText(st)}</small></span><span class="n">${it.kind === 'opening' ? it.id : ''}</span></button>`;
     }).join('') + '</div>';
   }
-  const objs = app.p.objects.filter((o) => o.room === r.id);
+  const objs = app.p.objects.filter((o) => o.room === r.id && !o.dev);
+  const devs = app.p.objects.filter((o) => o.room === r.id && o.dev);
   h += `<div class="sec"><h3>Items<span>${objs.length}</span></h3>` + (objs.length ? objs.map((o) => {
     const st = m.status(app.p, 'ob:' + o.id);
     return `<button class="list-item" data-a="sel" data-ref="ob:${esc(o.id)}"><span class="sw" style="width:22px;height:22px;border-radius:6px;background:${m.resolveColor(app.p, o.color)}"></span><span>${esc(o.name)}<small>${fmtFtIn(o.w)} × ${fmtFtIn(o.d)} × ${fmtFtIn(o.h)}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</small></span>${CHEV}</button>`;
   }).join('') : '<p class="empty">No items yet.</p>') + `<div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="add-here" data-ref="${ref}">Add item here</button></div></div>`;
+  if (devs.length) {
+    const n = (f) => devs.filter(f).length;
+    const parts = [[n((o) => ['recept', 'gfi', 'usb', 'r240'].includes(o.dev)), 'receptacle', 'receptacles'], [n((o) => /switch/.test(o.dev)), 'switch box', 'switch boxes'], [n((o) => ['light', 'fanlight', 'vanity', 'exhaust', 'whf'].includes(o.dev)), 'light or fan', 'lights and fans'], [n((o) => ['register', 'return'].includes(o.dev)), 'vent', 'vents']].filter(([c]) => c).map(([c, one, many]) => `${c} ${c > 1 ? many : one}`);
+    h += `<div class="sec"><h3>Electrical<span>${devs.length}</span></h3><p class="note" style="margin-top:0">${parts.join(' · ')}</p><div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="elec-room" data-ref="${ref}">Show in the Electric view</button></div></div>`;
+  }
   const walls = g.edges.filter((e) => e.type !== 'open');
   h += `<details class="sec"><summary class="note">Color each wall separately</summary>` + walls.map((e) =>
     swrow(app, ref, 'edge', `Wall ${e.i + 1} · ${m.sideName(e.n)}`, m.wallColorRef(app.p, r, e.i), `data-edge="${e.i}"`)).join('') + '</details>';
@@ -245,7 +253,8 @@ function objectSection(app, ref, o) {
     <label class="field"><span>Type</span><select data-a="cat">${CATS.map(([k, l]) => `<option value="${k}" ${o.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="field"><span>Room</span><select data-a="room"><option value="">None</option>${p.rooms.map((rr) => `<option value="${rr.id}" ${o.room === rr.id ? 'selected' : ''}>${esc(rr.name)}</option>`).join('')}</select></label></div>
     <div class="toggle"><span>Built-in (measure to lock in)</span><span class="switch"><input type="checkbox" data-a="track" ${o.track ? 'checked' : ''}><i></i></span></div>
-    <div class="toggle"><span>Lock position and size</span><span class="switch"><input type="checkbox" data-a="lockobj" ${o.locked ? 'checked' : ''}><i></i></span></div>
+    <div class="toggle"><span>Pinned in place<small style="display:block;color:var(--muted);font-size:12px">Cannot be dragged or nudged by accident. You can still measure it.</small></span><span class="switch"><input type="checkbox" data-a="pinobj" ${o.pinned ? 'checked' : ''}><i></i></span></div>
+    <div class="toggle"><span>Lock position, size and measurements</span><span class="switch"><input type="checkbox" data-a="lockobj" ${o.locked ? 'checked' : ''}><i></i></span></div>
     <label class="field" style="margin-top:6px"><span>Notes</span><textarea rows="2" data-a="note" placeholder="Model, store, link, delivery date">${esc(o.note || '')}</textarea></label>
     <div class="row-btns" style="margin-top:10px"><button class="btn" data-a="dup">Duplicate</button><button class="btn danger" data-a="del">Delete</button></div></div>`;
   return h;
@@ -256,6 +265,7 @@ function objectSection(app, ref, o) {
 const AR = (deg) => `<svg class="ic" viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
 function placeSection(app, ref, o) {
   if (o.locked) return '';
+  if (o.pinned) return `<div class="sec pinbar"><p>Pinned in place, so it is not dragged by accident.</p><button class="btn small" data-a="unpin">Unpin to move</button></div>`;
   if (o.track && o.dims && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB))) return '';
   const cl = m.clearances(app.p, app.scene, o);
   const wall = cl.filter((c) => c.target.kind === 'wall').sort((a, b) => a.gap - b.gap)[0];
@@ -291,6 +301,8 @@ export function openRulerView(app, ref) {
 export function renderInspector(app, ref) {
   const p = app.p, it = m.getItem(p, ref);
   if (!it) return '';
+  if (it.kind === 'circuit') return renderCircuit(app, ref, it);
+  if (isDevice(it)) return renderDevice(app, ref, it);
   const st = m.status(p, ref);
   let h = `<div class="insp-head"><div><div class="eyebrow">${esc(kindLabel(p, it))}${st.state !== 'none' ? ' · ' + statusText(st) : ''}</div>
     <h2><button data-a="rename" data-ref="${esc(ref)}" aria-label="Rename">${esc(it.name || (it.kind === 'ruler' ? (it.pts && it.pts.length > 2 ? 'Span' : 'Ruler') : it.id))}</button></h2></div>
@@ -355,6 +367,7 @@ export function bindInspector(app, el) {
     if (t.dataset.need) { const [ref, key] = t.dataset.need.split('|'); app.openDim(ref, key, { calc: app.sel }); return; }
     const a = t.dataset.a, ref = t.dataset.ref || app.sel || (app.room ? 'rm:' + app.room : null);
     const p = app.p;
+    if (a === 'close' && app.view === 'elec' && !app.sel) { app.sheet = 'closed'; app.render(); return; }
     if (a === 'close') { if (app.sel && app.room && app.sel !== 'rm:' + app.room) app.select(null); else if (app.room) app.unfocus(); else app.select(null); }
     else if (a === 'lock') app.lock(ref);
     else if (a === 'unlock') app.unlock(ref);
@@ -362,6 +375,8 @@ export function bindInspector(app, el) {
     else if (a === 'focus') app.focusRoom(ref.slice(3));
     else if (a === 'copy-sizes') openCopySizes(app, ref);
     else if (a === 'place') app.placeItem(ref, t.dataset.v);
+    else if (a === 'elec-room') { app.room = ref.slice(3); app.sel = null; app.setView('elec'); requestAnimationFrame(() => app.planView.fitBox(app.scene.rooms.find((x) => x.ref === ref).g.bbox, 40)); }
+    else if (a === 'unpin') app.commit('Unpin', (pp) => { m.getItem(pp, ref).pinned = false; });
     else if (a === 'lists') app.openLists({ space: t.dataset.space || (ref && ref.startsWith('rm:') ? ref.slice(3) : spaceOfRef(ref)) });
     else if (a === 'note-add') { const it = m.getItem(p, ref); app.openLists({ space: t.dataset.space, add: true, ref: it && (it.kind === 'room' || it.kind === 'house') ? null : ref }); }
     else if (a === 'note-go') app.openLists({ space: t.dataset.space, focusId: t.dataset.id });
@@ -396,7 +411,7 @@ export function bindInspector(app, el) {
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); if (ev.key === 'Escape') { inp.value = it.name; inp.blur(); } });
       inp.addEventListener('blur', done, { once: true });
     } else if (a === 'rot' || a === 'rotd') {
-      app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); });
+      app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); if (o.pinned) throw new Error('Pinned in place. Unpin it to turn it.'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); });
     } else if (a === 'ru-del') app.deleteRuler(ref);
     else if (a === 'calc-measure') app.measureCalc(ref);
     else if (a === 'ru-extend') app.extendRuler(ref);
@@ -420,7 +435,7 @@ export function bindInspector(app, el) {
       app.commit('Duplicate', (pp) => {
         const o = m.getItem(pp, ref);
         const c = JSON.parse(JSON.stringify(o));
-        Object.assign(c, { id, name: o.name + ' copy', x: o.x + 12, y: o.y + 12, locked: false, track: false, dims: null });
+        Object.assign(c, { id, name: o.name + ' copy', x: o.x + 12, y: o.y + 12, locked: false, track: false, dims: null, pinned: false, verified: false });
         pp.objects.push(c);
       });
       app.select('ob:' + id);
@@ -445,9 +460,10 @@ export function bindInspector(app, el) {
     else if (a === 'label') app.commit('Show name', (pp) => { m.getItem(pp, ref).label = t.checked; });
     else if (a === 'cat') app.commit('Type', (pp) => { m.getItem(pp, ref).cat = t.value; });
     else if (a === 'room') app.commit('Room', (pp) => { m.getItem(pp, ref).room = t.value || null; m.syncObjDims(pp, m.getItem(pp, ref)); });
+    else if (a === 'pinobj') app.commit(t.checked ? 'Pin in place' : 'Unpin', (pp) => { m.getItem(pp, ref).pinned = t.checked; });
     else if (a === 'lockobj') app.commit(t.checked ? 'Lock item' : 'Unlock item', (pp) => { m.setLock(pp, ref, t.checked); });
     else if (a === 'note') app.commit('Note', (pp) => { m.getItem(pp, ref).note = t.value; });
-    else if (a === 'rotnum') { const v = parseFloat(t.value); if (isFinite(v)) app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); o.rot = ((v % 360) + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); }); }
+    else if (a === 'rotnum') { const v = parseFloat(t.value); if (isFinite(v)) app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.pinned) throw new Error('Pinned in place. Unpin it to turn it.'); o.rot = ((v % 360) + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); }); }
     else if (a === 'track') {
       if (t.checked) app.commit('Make built-in', (pp) => m.makeTracked(pp, m.getItem(pp, ref)));
       else app.commit('Not built-in', (pp) => { const o = m.getItem(pp, ref); o.track = false; });

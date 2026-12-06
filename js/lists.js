@@ -525,6 +525,12 @@ function linkDialog(id) {
 // items in or around a space that a line can point at
 function refsFor(space) {
   const p = app.p, out = [];
+  if (space === 'elec') {
+    // circuits, then the panel and devices people most often note
+    for (const c of (p.circuits || []).slice().sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))) out.push(['ci:' + c.id, `Circuit ${c.id} · ${c.name}`]);
+    for (const o of p.objects) if (o.dev && ['panel', 'jbox', 'r240', 'thermostat'].includes(o.dev)) out.push(['ob:' + o.id, o.name]);
+    return out;
+  }
   if (space === 'house' || space === 'outside') {
     out.push(['house', 'House']);
     if (space === 'outside') for (const o of p.openings) out.push(['op:' + o.id, o.name]);
@@ -533,7 +539,7 @@ function refsFor(space) {
   }
   const sc = app.scene, r = sc.rooms.find((x) => x.item.id === space);
   out.push(['rm:' + space, (r && r.item.name) || space]);
-  for (const o of p.objects) if (o.room === space) out.push(['ob:' + o.id, o.name]);
+  for (const o of p.objects) if (o.room === space && !o.dev) out.push(['ob:' + o.id, o.name]);
   if (r) {
     const seen = new Set();
     for (const e of r.g.edges) for (const ho of m.holesOnEdge(sc, e, sc.M.ext)) if (!seen.has(ho.ref)) { seen.add(ho.ref); const it = m.getItem(p, ho.ref); if (it) out.push([ho.ref, it.name]); }
@@ -780,6 +786,7 @@ export function spaceOfRef(ref) {
   const p = app.p, it = m.getItem(p, ref);
   if (!it || ref === 'house') return 'house';
   if (it.kind === 'room') return it.id;
+  if (it.kind === 'circuit' || (it.kind === 'object' && it.dev)) return 'elec';
   if (it.kind === 'object') return it.room || m.roomOfPoint(p, [it.x, it.y])?.id || 'house';
   if (it.kind === 'feature') { const r = m.featureRoom(p, it.id); return r ? r.id : 'house'; }
   if (it.kind === 'opening') {

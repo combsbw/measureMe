@@ -6,6 +6,13 @@
       "title": "Production drawings and trim",
       "date": "2026-12-06",
       "summary": "Window and door positions, walls, built-ins, mirrors and trim from the Clayton production drawings"
+    },
+    {
+      "id": "2026-12-06-electrical",
+      "file": "2026-12-06-electrical.json",
+      "title": "Electrical plan: outlets, switches, lights, registers and circuits",
+      "date": "2026-12-06",
+      "summary": "161 devices and vents from the factory electrical sheet, and 23 circuits, for the new Electric view and the Electrical layer"
     }
   ]
 }

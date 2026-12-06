@@ -5,6 +5,8 @@ import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { dragRing, rulerPts, rulerSvg, snapMarker, snapPlan, draftSvg, toolDown, toolMove, toolUp, toolHold, toolTap, rulerBasis } from './ruler.js';
 import { measureGuide, guideSvg } from './guide.js';
+import { devicesSvg } from './elecdraw.js';
+import { snapDevice } from './elec.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
@@ -94,7 +96,8 @@ export function dimState(app, ref, key) {
 
 export function drawPlan(app, s, pal, opt = {}) {
   const p = app.p, sc = app.scene, M = sc.M, k = 1 / s;
-  const finish = app.ui.color === 'finish';
+  const elec = app.view === 'elec';
+  const finish = app.ui.color === 'finish' && !elec;
   const sel = opt.noSel ? null : app.sel;
   const focus = app.room;
   let h = '';
@@ -186,7 +189,7 @@ export function drawPlan(app, s, pal, opt = {}) {
     let fpx = Math.min(13, Math.max(10, big / 9));
     const need = (px) => name.length * px * 0.56 + px * 1.6;
     if (need(fpx) > roomW * 0.92) fpx = Math.max(7.5, (roomW * 0.92) / (name.length * 0.56 + 1.6));
-    const st = m.status(p, ref);
+    const st = elec ? { state: 'none' } : m.status(p, ref);
     const [x, y] = g.lp;
     if (need(fpx) > roomW * 0.98 && !isSel && focus !== r.id) { h += `<g pointer-events="none">${ring(x, y, 5 * k, st, pal, 1.4 * k)}</g>`; return; }
     const fs = fpx * k;
@@ -206,7 +209,13 @@ export function drawPlan(app, s, pal, opt = {}) {
   let labels = '';
   for (const so of objs) {
     const o = so.item;
+    if (o.dev) continue; // outlets, lights and vents: their own layer below
     if (app.ui.objects === false) continue;
+    if (elec) {
+      // furniture and cabinets as faint outlines for context
+      h += `<path d="${roundPath(so.corners, Math.min(1.25, Math.min(o.w, o.d) * 0.12))}" fill="${pal.surface}" fill-opacity="${(o.z || 0) >= HUNG ? 0 : 0.5}" stroke="${pal.faint}" stroke-width="${0.8 * k}" ${(o.z || 0) >= HUNG ? `stroke-dasharray="${5 * k} ${4 * k}"` : ''} pointer-events="none"/>`;
+      continue;
+    }
     const hung = (o.z || 0) >= HUNG && !o.wire;
     let corners = so.corners;
     if (drag && drag.id === o.id) corners = m.objCorners(Object.assign({}, o, { x: drag.x, y: drag.y }));
@@ -236,6 +245,8 @@ export function drawPlan(app, s, pal, opt = {}) {
     }
   }
   h += labels;
+  // outlets, switches, lights, vents: always in the Electric view, on the plan when the layer is on
+  if (elec || p.settings.showDevices) h += devicesSvg(app, k, pal, { elec });
 
   // rulers (the selected one goes on top of its measurement callouts)
   h += planRulers(app, k, pal, sel, false);
@@ -301,7 +312,7 @@ function planRulers(app, k, pal, sel, selPass) {
     h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null, pick: isSel && app.rulerPick && app.rulerPick.id === r.id ? app.rulerPick.i : null });
     if (ed && ed.res) h += dragRing(ed.res.pt, k, pal) + snapMarker(ed.res.pt, ed.res.lbl, k, pal);
   }
-  if (selPass && app.view === 'plan') h += draftSvg(app, PLAN_AD, k, pal);
+  if (selPass && (app.view === 'plan' || app.view === 'elec')) h += draftSvg(app, PLAN_AD, k, pal);
   return h;
 }
 
@@ -378,7 +389,8 @@ function selectionDims(app, s, pal) {
   let h = '';
   const ds = (ref, key) => dimState(app, ref, key);
   const v = (it, key) => m.val(it.dims[key]);
-  const showHouse = !sel || sel === 'house';
+  const showHouse = (!sel || sel === 'house') && app.view !== 'elec';
+  if (app.view === 'elec' && sel && !sel.startsWith('ru:')) return h;
   if (showHouse && !app.room) {
     const L = M.L, D = M.D;
     h += dimChain(null, [0, 0], [1, 0], [0, -1], 34, [{ t0: 0, t1: L, label: fmtDim(v(p.house, 'back')), ref: 'house', key: 'back', state: ds('house', 'back') }], s, pal);
@@ -586,6 +598,7 @@ export class PlanView {
     if (ref !== app.sel || !ref.startsWith('ob:')) return false;
     const o = m.getItem(app.p, ref);
     if (!o || o.locked) { app.toast('This item is locked'); return false; }
+    if (o.pinned) { app.pinnedToast(ref); return false; }
     if (o.track && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB))) { app.toast('Its position is measured. Clear the position measurements to move it.'); return false; }
     this.dragO = { o, dx: o.x - w[0], dy: o.y - w[1] };
     return true;
@@ -595,6 +608,13 @@ export class PlanView {
     if (app0.rulerEdit || app0.mstart) { if (toolMove(app0, this.ad(), w)) this.render(); return; }
     if (!this.dragO) return;
     const app = this.app, { o, dx, dy } = this.dragO;
+    if (o.dev) {
+      // devices ride along the nearest wall (or the outside of the house), facing out from it
+      const r = snapDevice(app.scene, o, w[0] + dx, w[1] + dy) || { x: w[0] + dx, y: w[1] + dy, rot: o.rot };
+      app.dragTemp = { id: o.id, x: r.x, y: r.y, rot: r.rot, guides: [] };
+      this.render();
+      return;
+    }
     const snap = app.p.settings.snap !== false;
     const r = snap ? m.snapObject(app.p, app.scene, o, w[0] + dx, w[1] + dy, { grid: app.p.settings.grid || 0, tol: 10 / this.pz.s }) : { x: w[0] + dx, y: w[1] + dy, guides: [] };
     app.dragTo(o, r.x, r.y, r.guides);
@@ -607,7 +627,7 @@ export class PlanView {
     this.dragO = null;
     app.dragTemp = null;
     if (!d || cancel) { this.render(); return; }
-    app.moveObject(d.id, d.x, d.y);
+    app.moveObject(d.id, d.x, d.y, d.rot);
   }
   render() {
     const app = this.app;
