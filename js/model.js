@@ -725,6 +725,65 @@ export function snapObject(p, scene, o, x, y, opt = {}) {
   return { x, y, guides };
 }
 
+/* ---------------- clearances ---------------- */
+// What is around an item, in its own four directions (L/R along its width, B/F along its depth):
+// the nearest wall face or other item at an overlapping height, and the gap to it.
+// [{ dir, gap, from, to, n, target: { kind: 'wall'|'item', ref, name, e } }] in plan coords.
+export function clearances(p, scene, o, opt = {}) {
+  const max = opt.max || 600;
+  const a = ((o.rot || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const toL = (q) => { const dx = q[0] - o.x, dy = q[1] - o.y; return [dx * c + dy * s, -dx * s + dy * c]; };
+  const toW = (q) => [o.x + q[0] * c - q[1] * s, o.y + q[0] * s + q[1] * c];
+  const vecW = (q) => [q[0] * c - q[1] * s, q[0] * s + q[1] * c];
+  const z0 = o.z || 0, z1 = z0 + o.h, flat = o.h < 1.5;
+  const segs = [];
+  for (const { item: r, g } of scene.rooms) for (const e of g.edges) {
+    if (e.type === 'open') continue;
+    segs.push({ a: toL(e.a), b: toL(e.b), t: { kind: 'wall', ref: 'rm:' + r.id, e: e.i, name: `${r.name} wall ${e.i + 1}` } });
+  }
+  if (!flat) {
+    for (const so of scene.objects) {
+      const q = so.item;
+      if (q.id === o.id || q.h < 1.5) continue; // rugs lie under things
+      const qz0 = q.z || 0, qz1 = qz0 + q.h;
+      if (qz1 <= z0 + 0.5 || qz0 >= z1 - 0.5) continue; // different heights: an upper cabinet over a counter
+      const C = so.corners.map(toL);
+      for (let i = 0; i < 4; i++) segs.push({ a: C[i], b: C[(i + 1) % 4], t: { kind: 'item', ref: so.ref, name: q.name } });
+    }
+  }
+  const hw = o.w / 2, hd = o.d / 2, out = [];
+  for (const [dir, ax, sg] of [['L', 0, -1], ['R', 0, 1], ['B', 1, -1], ['F', 1, 1]]) {
+    const face = sg * (ax === 0 ? hw : hd), half = ax === 0 ? hd : hw;
+    let best = null;
+    const consider = (gap, other, t) => {
+      if (gap < -0.5 || gap > max) return;
+      gap = Math.max(0, gap);
+      if (!best || gap < best.gap - 1e-6 || (Math.abs(gap - best.gap) <= 1e-6 && Math.abs(other) < Math.abs(best.other))) best = { gap, other, t };
+    };
+    for (const S of segs) {
+      const oa = S.a[1 - ax], ob = S.b[1 - ax], pa = S.a[ax], pb = S.b[ax];
+      let t0 = 0, t1 = 1;
+      if (Math.abs(ob - oa) < 1e-9) { if (oa < -half || oa > half) continue; }
+      else {
+        let ta = (-half - oa) / (ob - oa), tb = (half - oa) / (ob - oa);
+        if (ta > tb) [ta, tb] = [tb, ta];
+        t0 = Math.max(0, ta); t1 = Math.min(1, tb);
+        if (t0 > t1) continue;
+      }
+      const o0 = oa + (ob - oa) * t0, o1 = oa + (ob - oa) * t1;
+      if (Math.abs(pb - pa) < 1e-6) consider((pa - face) * sg, Math.max(Math.min(o0, o1), Math.min(Math.max(o0, o1), 0)), S.t); // square to the line: aim at the middle
+      else for (const t of [t0, t1]) consider((pa + (pb - pa) * t - face) * sg, oa + (ob - oa) * t, S.t);
+    }
+    if (!best) continue;
+    const f = ax === 0 ? [face, best.other] : [best.other, face];
+    const to = ax === 0 ? [face + sg * best.gap, best.other] : [best.other, face + sg * best.gap];
+    out.push({ dir, gap: best.gap, from: toW(f), to: toW(to), n: vecW(ax === 0 ? [sg, 0] : [0, sg]), target: best.t });
+  }
+  return out;
+}
+// Loose floor items stop at the baseboard, the rest go to the wall face.
+export function wallStop(p, o) { const T = trimSpec(p); return !o.track && (o.z || 0) < T.bh ? T.bt : 0; }
+
 export function newId(prefix = 'o') {
   return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 }

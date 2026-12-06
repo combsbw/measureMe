@@ -497,3 +497,40 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; }
 @keyframes rpick { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .rpick { animation: none; } }
 .view { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* gaps around an item while it moves */
+.gaplab { cursor: pointer; }
+.gaplab rect { fill: var(--surface); stroke: var(--ink); }
+.gaplab.i rect { stroke: var(--win); }
+.gaplab text { font-family: var(--display); font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.gaplab.i text { fill: var(--win); }
+.gaplab.active rect { stroke: var(--sel); stroke-width: 2.5; fill: color-mix(in srgb, var(--sel) 14%, var(--surface)); }
+.place { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.placepad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 4px; }
+.placepad button { display: grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); color: var(--ink); padding: 0; }
+.placepad button .ic { width: 20px; height: 20px; }
+.placepad button:active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.placepad button[data-v="C"] { background: var(--surface); }
+.placemore { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+.placemore .note { margin: 2px 0 0; flex-basis: 100%; }
+
+/* keypad: shrink to a bar, or dock at the side on wide screens */
+.kp-headbtns { display: flex; gap: 2px; flex: none; }
+.kp-loc { cursor: zoom-in; position: relative; }
+.kp-loc-go { position: absolute; right: 6px; bottom: 6px; z-index: 1; padding: 3px 9px; border-radius: 99px; background: var(--ink); color: var(--surface); font: 600 11.5px var(--font); }
+.kp-minbar { display: none; }
+.modal.kp-min { background: transparent; pointer-events: none; }
+.modal.kp-min .modal-card { pointer-events: auto; padding-top: 6px; box-shadow: 0 -6px 24px rgba(0, 0, 0, .22); }
+.modal.kp-min .modal-card > :not(.kp-minbar) { display: none; }
+.modal.kp-min .kp-minbar { display: flex; align-items: center; gap: 10px; }
+.kp-mintitle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; text-align: left; padding: 4px 0; min-height: 48px; color: var(--ink); }
+.kp-mintitle .ic { width: 22px; height: 22px; flex: none; }
+.kp-mintitle span { min-width: 0; font: 700 18px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kp-mintitle small { display: block; font: 600 11px/1.3 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.kp-minval { font: 700 19px var(--display); white-space: nowrap; }
+.kp-minval.dim { color: var(--muted); font-weight: 600; font-size: 15px; }
+.kp-minbar .btn { min-height: 46px; padding: 0 18px; }
+.modal.kp-dock { background: transparent; pointer-events: none; justify-content: flex-end; align-items: stretch; }
+.modal.kp-dock .modal-card { pointer-events: auto; width: 400px; max-height: none; height: 100%; border-radius: 0; border-left: 1px solid var(--line); box-shadow: -8px 0 28px rgba(0, 0, 0, .16); }
+.modal.kp-dock.kp-min { align-items: flex-end; }
+.modal.kp-dock.kp-min .modal-card { height: auto; border-radius: 16px 0 0 0; }

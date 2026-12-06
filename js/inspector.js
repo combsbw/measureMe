@@ -229,6 +229,7 @@ function objectSection(app, ref, o) {
   } else {
     h += `<div class="sec"><h3>Placement<span>${r ? esc(r.item.name) : 'house'}</span></h3><div class="fgrid">${valbtn(app, ref, 'offR', 'From right-end side', rb[2] - bb[2])}${valbtn(app, ref, 'offF', 'From front side', rb[3] - bb[3])}</div></div>`;
   }
+  h += placeSection(app, ref, o);
   const rot = (((o.rot || 0) % 360) + 360) % 360;
   h += `<div class="sec"><h3>Rotation<span>${Math.round(rot * 10) / 10}°</span></h3><div class="chips">
     ${[0, 90, 180, 270].map((a) => `<button class="chip" data-a="rot" data-v="${a}" aria-pressed="${Math.abs(rot - a) < 0.01}">${a}°</button>`).join('')}
@@ -248,6 +249,33 @@ function objectSection(app, ref, o) {
     <label class="field" style="margin-top:6px"><span>Notes</span><textarea rows="2" data-a="note" placeholder="Model, store, link, delivery date">${esc(o.note || '')}</textarea></label>
     <div class="row-btns" style="margin-top:10px"><button class="btn" data-a="dup">Duplicate</button><button class="btn danger" data-a="del">Delete</button></div></div>`;
   return h;
+}
+
+// One-tap placement: a pad of arrows (push to what is that way), corners, center, and
+// center on the wall or on a window in it.
+const AR = (deg) => `<svg class="ic" viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M12 19V5M6 11l6-6 6 6"/></svg>`;
+function placeSection(app, ref, o) {
+  if (o.locked) return '';
+  if (o.track && o.dims && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB))) return '';
+  const cl = m.clearances(app.p, app.scene, o);
+  const wall = cl.filter((c) => c.target.kind === 'wall').sort((a, b) => a.gap - b.gap)[0];
+  let win = false;
+  if (wall) {
+    const r = app.scene.rooms.find((x) => x.ref === wall.target.ref), e = r && r.g.edges[wall.target.e];
+    win = !!e && m.holesOnEdge(app.scene, e, app.scene.M.ext).length > 0;
+  }
+  const B = (v, deg, lbl) => `<button data-a="place" data-v="${v}" aria-label="${lbl}" title="${lbl}">${deg == null ? '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>' : AR(deg)}</button>`;
+  return `<div class="sec"><h3>Move it<span>to what is around it</span></h3><div class="place">
+    <div class="placepad" role="group" aria-label="Move the item">
+      ${B('NW', -45, 'Into the back left corner')}${B('N', 0, 'To the back')}${B('NE', 45, 'Into the back right corner')}
+      ${B('W', -90, 'To the left end')}${B('C', null, 'Center between what is around it')}${B('E', 90, 'To the right end')}
+      ${B('SW', -135, 'Into the front left corner')}${B('S', 180, 'To the front')}${B('SE', 135, 'Into the front right corner')}
+    </div>
+    <div class="placemore">
+      ${wall ? `<button class="chip" data-a="place" data-v="wall">Center on wall</button>` : ''}
+      ${win ? `<button class="chip" data-a="place" data-v="window">Center on window</button>` : ''}
+      <p class="note">Arrows push it against the wall or item that way (up is the back of the house on the plan). The middle centers it. Gaps show on the plan as it moves; tap one to type it.</p>
+    </div></div></div>`;
 }
 
 export function openRulerView(app, ref) {
@@ -333,6 +361,7 @@ export function bindInspector(app, el) {
     else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.isMeasured(m.getItem(p, ref).dims[s.key])); if (sl) app.openDim(ref, sl.key); }
     else if (a === 'focus') app.focusRoom(ref.slice(3));
     else if (a === 'copy-sizes') openCopySizes(app, ref);
+    else if (a === 'place') app.placeItem(ref, t.dataset.v);
     else if (a === 'lists') app.openLists({ space: t.dataset.space || (ref && ref.startsWith('rm:') ? ref.slice(3) : spaceOfRef(ref)) });
     else if (a === 'note-add') { const it = m.getItem(p, ref); app.openLists({ space: t.dataset.space, add: true, ref: it && (it.kind === 'room' || it.kind === 'house') ? null : ref }); }
     else if (a === 'note-go') app.openLists({ space: t.dataset.space, focusId: t.dataset.id });

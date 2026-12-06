@@ -457,6 +457,8 @@ function objectDims(app, o, s, pal, only) {
   const u1 = [e01[0] / L01, e01[1] / L01], u2 = [e12[0] / L12, e12[1] / L12];
   if (want('w')) h += dimChain(null, c[0], u1, [-u2[0], -u2[1]], 18, [{ t0: 0, t1: L01, label: fmtDim(o.w), ref, key: 'w', state: st('w') }], s, pal);
   if (want('d')) h += dimChain(null, c[1], u2, u1, 18, [{ t0: 0, t1: L12, label: fmtDim(o.d), ref, key: 'd', state: st('d') }], s, pal);
+  // what is around it: gaps to the nearest walls and items, live while it moves
+  if (!only && (!o.track || drag)) return h + gapsSvg(app, oo, s, pal);
   const room = o.room ? app.scene.rooms.find((r) => r.item.id === o.room) : null;
   if (room) {
     const rb = room.g.bbox, bb = m.objBox(oo);
@@ -473,6 +475,31 @@ function objectDims(app, o, s, pal, only) {
       h += seg([bb[2], cy], [rb[2], cy], 'offR', fmtDim(rb[2] - bb[2]));
       h += seg([cx, bb[3]], [cx, rb[3]], 'offF', fmtDim(rb[3] - bb[3]));
     }
+  }
+  return h;
+}
+
+// Gap lines from each side of an item to the nearest wall or item. Tap a figure to type the gap.
+export function gapsSvg(app, o, s, pal) {
+  const k = 1 / s, ref = 'ob:' + o.id;
+  let h = '';
+  for (const c of m.clearances(app.p, app.scene, o)) {
+    if (c.gap < 0.125) continue; // touching
+    const wall = c.target.kind === 'wall';
+    const active = app.kp && app.kp.ref === ref && app.kp.key === 'gap:' + c.dir;
+    const col = active ? pal.sel : wall ? pal.ink : pal.win;
+    const a = c.from, b = c.to, t = [-c.n[1], c.n[0]], tk = 5 * k;
+    h += `<g pointer-events="none" stroke="${col}">`;
+    h += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke-width="${1.3 * k}" ${wall ? '' : `stroke-dasharray="${4 * k} ${3 * k}"`}/>`;
+    for (const q of [a, b]) h += `<line x1="${q[0] - t[0] * tk}" y1="${q[1] - t[1] * tk}" x2="${q[0] + t[0] * tk}" y2="${q[1] + t[1] * tk}" stroke-width="${1.5 * k}"/>`;
+    h += '</g>';
+    const nm = wall ? '' : ' · ' + (c.target.name.length > 14 ? c.target.name.slice(0, 13) + '…' : c.target.name);
+    const txt = fmtDim(c.gap) + nm;
+    const w = (txt.length * 6.3 + 12) * k, hh = 18 * k;
+    let mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    // too short for its figure: put it just past the far end
+    if (c.gap < (Math.abs(c.n[0]) > 0.5 ? w : hh) + 6 * k) mid = [b[0] + c.n[0] * ((Math.abs(c.n[0]) > 0.5 ? w : hh) / 2 + 4 * k), b[1] + c.n[1] * ((Math.abs(c.n[0]) > 0.5 ? w : hh) / 2 + 4 * k)];
+    h += `<g class="gaplab ${wall ? 'w' : 'i'}${active ? ' active' : ''}" data-dim="${ref}|gap:${c.dir}"><rect x="${mid[0] - w / 2}" y="${mid[1] - hh / 2}" width="${w}" height="${hh}" rx="${hh / 2}" stroke-width="${1.2 * k}"/><text x="${mid[0]}" y="${mid[1] + 0.5 * k}" font-size="${12 * k}">${esc(txt)}</text></g>`;
   }
   return h;
 }

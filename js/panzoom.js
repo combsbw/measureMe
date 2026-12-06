@@ -32,7 +32,7 @@ export class PanZoom {
   visible() {
     const { w, h } = this.size(); const ins = this.insets();
     const x0 = this.cx - w / 2 / this.s, y0 = this.cy - h / 2 / this.s;
-    return [x0, y0 + ins.top / this.s, x0 + w / this.s, y0 + (h - ins.bottom) / this.s];
+    return [x0 + (ins.left || 0) / this.s, y0 + ins.top / this.s, x0 + (w - (ins.right || 0)) / this.s, y0 + (h - ins.bottom) / this.s];
   }
   toWorld(cx, cy) {
     const { w, h, r } = this.size();
@@ -43,11 +43,11 @@ export class PanZoom {
     if (!ok) { this.pendingFit = [bb, pad]; return; }
     this.pendingFit = null;
     const i0 = this.insets();
-    const ins = { top: i0.top, bottom: Math.min(i0.bottom, h * 0.45) };
-    const vh = Math.max(80, h - ins.top - ins.bottom);
+    const ins = { top: i0.top, bottom: Math.min(i0.bottom, h * 0.45), left: i0.left || 0, right: Math.min(i0.right || 0, w * 0.6) };
+    const vh = Math.max(80, h - ins.top - ins.bottom), vw = Math.max(80, w - ins.left - ins.right);
     const bw = Math.max(1, bb[2] - bb[0]), bh = Math.max(1, bb[3] - bb[1]);
-    this.s = Math.max(this.o.minS || 0.02, Math.min(this.o.maxS || 40, (w - pad * 2) / bw, (vh - pad * 2) / bh));
-    this.cx = (bb[0] + bb[2]) / 2;
+    this.s = Math.max(this.o.minS || 0.02, Math.min(this.o.maxS || 40, (vw - pad * 2) / bw, (vh - pad * 2) / bh));
+    this.cx = (bb[0] + bb[2]) / 2 + (ins.right - ins.left) / 2 / this.s;
     this.cy = (bb[1] + bb[3]) / 2 + (ins.bottom - ins.top) / 2 / this.s;
     this.apply(); this.changed();
   }

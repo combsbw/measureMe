@@ -584,4 +584,31 @@ t('3D ruler on an item top and a window bottom', () => {
   assert.ok(near(point3(sc, { op: 'F3', s: 's', q: 'in', za: { k: 'hole', ref: 'op:F3', side: 'b' } })[2], win.z0));
 });
 
+t('gaps around an item: nearest wall or item each way, at overlapping heights', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const r = sc.rooms.find((x) => x.item.id === 'liv'), bb = r.g.bbox;
+  const sofa = { id: 'sofa1', kind: 'object', name: 'Sofa', room: 'liv', x: 300, y: 300, z: 0, w: 84, d: 38, h: 34, rot: 0 };
+  const cl = m.clearances(p, sc, sofa);
+  const F = cl.find((c) => c.dir === 'F');
+  assert.ok(near(F.gap, bb[3] - (300 + 19)), 'front gap to the front wall face');
+  assert.equal(F.target.kind, 'wall');
+  assert.ok(near(m.dist(F.from, F.to), F.gap));
+  // turned 90 degrees, its own front faces the other way
+  const turned = m.clearances(p, sc, Object.assign({}, sofa, { rot: 90 }));
+  assert.ok(turned.find((c) => c.dir === 'F').n[0] < -0.99);
+  // a rug never blocks, an upper cabinet does not block a floor item under it
+  const rug = { id: 'rug', kind: 'object', name: 'Rug', x: 300, y: 300, z: 0, w: 96, d: 60, h: 0.5, rot: 0 };
+  sc.objects.push({ item: rug, ref: 'ob:rug', corners: m.objCorners(rug), box: m.objBox(rug) });
+  const up = { id: 'up', kind: 'object', name: 'Upper', x: 300, y: 330, z: 54, w: 30, d: 12, h: 30, rot: 0 };
+  sc.objects.push({ item: up, ref: 'ob:up', corners: m.objCorners(up), box: m.objBox(up) });
+  assert.ok(near(m.clearances(p, sc, sofa).find((c) => c.dir === 'F').gap, F.gap));
+  // a chair in front of it does
+  const chair = { id: 'ch', kind: 'object', name: 'Chair', x: 300, y: 340, z: 0, w: 30, d: 20, h: 32, rot: 0 };
+  sc.objects.push({ item: chair, ref: 'ob:ch', corners: m.objCorners(chair), box: m.objBox(chair) });
+  const F2 = m.clearances(p, sc, sofa).find((c) => c.dir === 'F');
+  assert.equal(F2.target.name, 'Chair'); assert.ok(near(F2.gap, 330 - 319));
+  assert.equal(m.wallStop(p, sofa), m.trimSpec(p).bt);
+});
+
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -3,12 +3,13 @@ import * as m from './model.js';
 import { fmtFtIn } from './measure.js';
 import { loadProject, saveProject, snapshot, persist, flush, listSnaps } from './store.js';
 import { PlanView } from './plan.js';
-import { ElevView } from './elev.js';
-import { openKeypad } from './keypad.js';
+import { ElevView, elevCtx } from './elev.js';
+import { openKeypad, closeKeypad } from './keypad.js';
+import { measureGuide, guideBox } from './guide.js';
 import { locatorHtml } from './locator.js';
 import { renderInspector, bindInspector } from './inspector.js';
 import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
-import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint, point3, dist3 } from './ruler.js';
+import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint, point3, dist3, sameCtx } from './ruler.js';
 import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lists.js';
 import { gcMedia } from './media.js';
 import { mediaIds } from './listmodel.js';
@@ -168,20 +169,22 @@ export function setObjectValue(p, o, key, v) {
 // opts.calc: measuring for a calculation (ruler ref). Keeps the calculation selected and
 // "Save and next" walks through the rest of what it needs.
 app.openDim = (ref, key, opts = {}) => {
+  closeKeypad();
   const p = app.p, it = m.getItem(p, ref);
   if (!it) return;
   if (!opts.calc && app.sel && app.sel.startsWith('ru:') && app.needSet && app.needSet.has(ref + '|' + key)) opts = { calc: app.sel };
   const slot = m.slots(p, ref).find((s) => s.key === key);
   if (it.locked) { app.toast(`${it.name} is locked`, 'Unlock', () => app.unlock(ref)); return; }
+  if (key.startsWith('gap:') && it.kind === 'object') { openGap(it, ref, key); return; }
   if (!slot) {
     if (it.kind !== 'object' || !FREE[key]) return;
     if (it.track && it.dims && it.dims[key]) return;
     app.kp = { ref, key }; app.render();
     openKeypad({
-      eyebrow: it.name, title: FREE[key], plan: freeValue(it, key), current: null, locator: locatorHtml(app, ref, key),
+      eyebrow: it.name, title: FREE[key], plan: freeValue(it, key), current: null, locator: locatorHtml(app, ref, key), onPeek: (on, inset) => app.peekGuide(ref, key, on, inset),
       hint: key.startsWith('off') ? 'Sets the exact position. Distance from the room wall face to the nearest edge of the item.' : null,
-      onSave: (v) => { app.kp = null; app.commit(`${it.name} ${FREE[key].toLowerCase()}`, (pp) => setObjectValue(pp, m.getItem(pp, ref), key, v)); },
-      onClose: () => { app.kp = null; app.render(); },
+      onSave: (v) => { app.kp = null; app.endPeek(); app.commit(`${it.name} ${FREE[key].toLowerCase()}`, (pp) => setObjectValue(pp, m.getItem(pp, ref), key, v)); },
+      onClose: () => { app.kp = null; app.endPeek(); app.render(); },
     });
     return;
   }
@@ -197,10 +200,10 @@ app.openDim = (ref, key, opts = {}) => {
   openKeypad({
     eyebrow: (calc ? 'For ' + (m.getItem(p, calc).name || 'the calculation') + ' · ' : '') + it.name, title: slot.label,
     hint: [slot.hint ? slot.hint.replace(/([^.])$/, '$1.') : '', nd && nd.alt ? `Or measure “${nd.alt}” instead if that end is easier to reach.` : ''].filter(Boolean).join(' '),
-    plan: d.plan, current: d.val, locator: locatorHtml(app, ref, key), suggest: sameAs(p, ref, key), canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
+    plan: d.plan, current: d.val, locator: locatorHtml(app, ref, key), suggest: sameAs(p, ref, key), onPeek: (on, inset) => app.peekGuide(ref, key, on, inset), canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
     footer: calc ? (calcLeft ? `${calcLeft} more after this for the calculation` : 'Last one the calculation needs') : slot.req ? null : 'Optional measurement',
     onSave: (v, { next, from }) => {
-      app.kp = null;
+      app.kp = null; app.endPeek();
       app.commit(`${it.name}: ${slot.label}`, (pp) => m.setMeasure(pp, ref, key, v, from ? 'Same as ' + from : undefined));
       const st = m.status(app.p, ref);
       if (calc) {
@@ -218,10 +221,128 @@ app.openDim = (ref, key, opts = {}) => {
       if (st.state === 'complete') app.toast(`${it.name} is fully measured`, 'Lock in', () => app.lock(ref));
       else app.toast(`Saved ${fmtFtIn(v)}`);
     },
-    onClear: () => { app.kp = null; app.commit(`Clear ${slot.label}`, (pp) => m.clearMeasure(pp, ref, key)); },
-    onClose: () => { app.kp = null; app.render(); },
+    onClear: () => { app.kp = null; app.endPeek(); app.commit(`Clear ${slot.label}`, (pp) => m.clearMeasure(pp, ref, key)); },
+    onClose: () => { app.kp = null; app.endPeek(); app.render(); },
   });
 };
+// Show the line being measured on the big drawing: when the keypad shrinks to a bar (mode true,
+// inset = bar height), or beside the docked keypad on a wide screen (mode 'dock', only if hidden).
+// Switches to the plan or wall view that shows it if needed, and goes back when the keypad closes.
+app.peekGuide = (ref, key, mode, inset = 0) => {
+  if (!mode) { app.kpInset = 0; positionFabs(); return; }
+  const g = measureGuide(app, ref, key, app.view === 'elev' ? elevCtx(app) : null);
+  app.kpDock = mode === 'dock';
+  app.kpInset = mode === 'dock' ? 0 : inset;
+  positionFabs();
+  if (!g || g.view === 'sketch') { if (mode !== 'dock') app.toast('This one is only in the keypad picture'); return; }
+  const save = () => { if (!app.peekSaved) app.peekSaved = { view: app.view, room: app.room, edge: app.ui.elevEdge, wall: app.ui.elevWall }; };
+  if (mode === 'dock') {
+    // beside a docked keypad only bring it into view, never change views
+    if (g.view !== app.view || (g.view === 'elev' && !sameCtx(g.ctx, elevCtx(app)))) return;
+  } else if (g.view === 'plan' && app.view !== 'plan') { save(); app.setView('plan'); }
+  else if (g.view === 'elev' && (app.view !== 'elev' || !sameCtx(g.ctx, elevCtx(app)))) {
+    save();
+    if (g.ctx.room != null) { app.room = g.ctx.room; app.ui.elevEdge = g.ctx.edge; } else { app.room = null; app.ui.elevWall = g.ctx.wall; }
+    if (app.view === 'elev') app.render(); else app.setView('elev');
+  }
+  requestAnimationFrame(() => {
+    const V = g.view === 'plan' ? app.planView : app.elevView, pz = V.pz;
+    const bb = guideBox(g), gw = bb[2] - bb[0], gh = bb[3] - bb[1];
+    if (mode === 'dock') { const vb = pz.visible(); if (bb[0] >= vb[0] && bb[2] <= vb[2] && bb[1] >= vb[1] && bb[3] <= vb[3] && Math.max(gw, gh) * pz.s > 30) return; }
+    const pad = Math.max(36, Math.max(gw, gh) * 0.6);
+    pz.fit([bb[0] - pad, bb[1] - pad, bb[2] + pad, bb[3] + pad], 24);
+  });
+};
+app.endPeek = () => {
+  app.kpInset = 0; app.kpDock = false;
+  const sv = app.peekSaved;
+  app.peekSaved = null;
+  if (!sv) { positionFabs(); return; }
+  app.room = sv.room; app.ui.elevEdge = sv.edge; app.ui.elevWall = sv.wall;
+  if (app.view !== sv.view) app.setView(sv.view); else app.render();
+};
+
+// The gap from an item to the wall or item beside it: type it and the item moves to suit.
+function posMeasured(o) { return o.track && o.dims && (m.isMeasured(o.dims.offL) || m.isMeasured(o.dims.offB)); }
+function openGap(it, ref, key) {
+  const dir = key.slice(4);
+  const c = m.clearances(app.p, app.scene, it).find((x) => x.dir === dir);
+  if (!c) return;
+  if (posMeasured(it)) { app.toast('Its position is measured. Clear the position measurements to move it.'); return; }
+  const what = c.target.kind === 'wall' ? 'the wall' : c.target.name;
+  app.kp = { ref, key }; app.render();
+  openKeypad({
+    eyebrow: it.name, title: `Gap to ${c.target.kind === 'wall' ? 'the wall' : c.target.name}`, plan: c.gap, planLabel: 'Now', current: null,
+    locator: locatorHtml(app, ref, key), onPeek: (on, inset) => app.peekGuide(ref, key, on, inset),
+    hint: `${c.target.kind === 'wall' ? c.target.name : c.target.name} stays put; ${it.name} moves to make the gap.`,
+    onSave: (v) => {
+      app.kp = null; app.endPeek();
+      app.commit(`${it.name}: gap to ${what}`, (pp) => {
+        const o = m.getItem(pp, ref);
+        const cc = m.clearances(pp, m.derive(pp), o).find((x) => x.dir === dir) || c;
+        moveBy(pp, o, cc.n, cc.gap - v);
+      });
+    },
+    onClose: () => { app.kp = null; app.endPeek(); app.render(); },
+  });
+}
+function moveBy(p, o, n, d) {
+  o.x = Math.round((o.x + n[0] * d) * 16) / 16; o.y = Math.round((o.y + n[1] * d) * 16) / 16;
+  const r = m.roomOfPoint(p, [o.x, o.y]);
+  o.room = r ? r.id : o.room;
+  m.syncObjDims(p, o);
+}
+// One-tap placement: N/S/E/W push to what is that way (back, front, left end, right end on the plan),
+// corners push both ways, C centers between what is around it, 'wall' and 'window' center on the
+// wall it is nearest (and pushes it there), on the wall itself or on a window in it.
+const PLACE = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+const PLACE_LABEL = { N: 'Move to the back', S: 'Move to the front', W: 'Move to the left end', E: 'Move to the right end', NW: 'Move into the back left corner', NE: 'Move into the back right corner', SW: 'Move into the front left corner', SE: 'Move into the front right corner', C: 'Center between what is around it', wall: 'Center on the wall', window: 'Center on the window' };
+app.placeItem = (ref, how) => {
+  const it = m.getItem(app.p, ref);
+  if (!it) return;
+  if (it.locked) { app.toast(`${it.name} is locked`); return; }
+  if (posMeasured(it)) { app.toast('Its position is measured. Clear the position measurements to move it.'); return; }
+  const before = app.undo.length;
+  app.commit(PLACE_LABEL[how] || 'Place item', (pp) => {
+    const o = m.getItem(pp, ref), sc = m.derive(pp);
+    const gaps = () => m.clearances(pp, sc, o);
+    const toward = (cl, v) => cl.find((c) => c.n[0] * v[0] + c.n[1] * v[1] > 0.7);
+    const push = (k) => {
+      const c = toward(gaps(), PLACE[k]);
+      if (!c) throw new Error('Nothing that way to move it to');
+      const d = c.gap - (c.target.kind === 'wall' ? m.wallStop(pp, o) : 0);
+      if (d > 0) moveBy(pp, o, c.n, d);
+    };
+    const center = (a, b) => {
+      const cl = gaps(), ca = toward(cl, PLACE[a]), cb = toward(cl, PLACE[b]);
+      if (!ca || !cb) return false;
+      moveBy(pp, o, cb.n, (cb.gap - ca.gap) / 2);
+      return true;
+    };
+    if (PLACE[how]) push(how);
+    else if (/^[NS][EW]$/.test(how)) { push(how[0]); push(how[1]); }
+    else if (how === 'C') { const a = center('W', 'E'), b = center('N', 'S'); if (!a && !b) throw new Error('Nothing around it to center between'); }
+    else if (how === 'wall' || how === 'window') {
+      const w = gaps().filter((c) => c.target.kind === 'wall').sort((a, b) => a.gap - b.gap)[0];
+      if (!w) throw new Error('No wall near it');
+      const d = w.gap - m.wallStop(pp, o);
+      if (d > 0) moveBy(pp, o, w.n, d);
+      const r = sc.rooms.find((x) => x.ref === w.target.ref), e = r && r.g.edges[w.target.e];
+      if (!e) return;
+      const tc = (o.x - e.a[0]) * e.u[0] + (o.y - e.a[1]) * e.u[1];
+      let goal = e.len / 2;
+      if (how === 'window') {
+        const holes = m.holesOnEdge(sc, e, sc.M.ext);
+        const pool = holes.filter((h) => h.kind === 'window').length ? holes.filter((h) => h.kind === 'window') : holes;
+        if (!pool.length) throw new Error('No window on that wall');
+        goal = pool.map((h) => (h.t0 + h.t1) / 2).sort((a, b) => Math.abs(a - tc) - Math.abs(b - tc))[0];
+      }
+      moveBy(pp, o, e.u, goal - tc);
+    }
+  });
+  if (app.undo.length > before) app.toast(PLACE_LABEL[how] || 'Moved', 'Undo', () => app.doUndo());
+};
+
 // Measured values of this size on matching items (same window, same door, other rooms' ceilings)
 function sameAs(p, ref, key) {
   if (!m.sizeKeys(p, ref).includes(key)) return [];
@@ -335,11 +456,14 @@ app.toast = (msg, action, fn) => {
   app.toastT = setTimeout(() => { t.hidden = true; }, action ? 6000 : 2600);
 };
 app.insets = () => {
+  const kb = app.kpInset || 0;
+  // a docked keypad covers the right of the drawing when no details panel is open
+  const right = app.kpDock && document.body.classList.contains('no-sel') ? 400 : 0;
   const sh = $('#sheet');
-  if (sh.hidden || window.innerWidth >= 960) return { top: 0, bottom: 0 };
+  if (sh.hidden || window.innerWidth >= 960) return { top: 0, bottom: kb, right };
   const stage = $('#stage').getBoundingClientRect();
   const r = sh.getBoundingClientRect();
-  return { top: 0, bottom: Math.max(0, stage.bottom - r.top) };
+  return { top: 0, bottom: Math.max(kb, stage.bottom - r.top), right };
 };
 
 function renderCtx() {

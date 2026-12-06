@@ -165,6 +165,7 @@ export function measureGuide(app, ref, key, prefer) {
     if (!so) return null;
     const C = so.corners, bb = so.box, rb = m.objRoomBox(p, it);
     const cx = (bb[0] + bb[2]) / 2, cy = (bb[1] + bb[3]) / 2;
+    if (key.startsWith('gap:')) { const c = m.clearances(p, sc, it).find((x) => x.dir === key.slice(4)); return c ? P([[c.from, c.to]]) : null; }
     if (key === 'w') return P([[C[0], C[1]]]);
     if (key === 'd') return P([[C[1], C[2]]]);
     if (key === 'offL') return P([[[rb[0], cy], [bb[0], cy]]]);

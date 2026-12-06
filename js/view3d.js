@@ -411,6 +411,7 @@ export class View3D {
       if (r && ui.labels) { const sp = textSprite(r.item.name); sp.position.set(r.g.lp[0], m.val(r.item.dims.h) + 12, r.g.lp[1]); G.add(sp); }
     }
     if (ui.dims) this.addDims(G, focus, roomsShown, selCol);
+    if (app.sel && app.sel.startsWith('ob:')) this.addGaps(G, app.sel, selCol);
     this.collectSnaps(focus, roomsShown, shell);
     const key = focus ? 'r:' + focus : 'house';
     if (this.framed !== key) { this.framed = key; this.fit(); }
@@ -466,6 +467,31 @@ export class View3D {
       const sp = textSprite((all ? '' : '≈ ') + txt, '#15201A', 'rgba(250,251,248,0.85)', { italic: !all, cond: true });
       sp.position.set(g.lp[0], 3, g.lp[1] + 14);
       G.add(sp);
+    }
+  }
+
+  // gaps from the selected item to the walls and items around it, live while it is dragged
+  addGaps(G, ref, selCol) {
+    const app = this.app, p = app.p, sc = app.scene, o0 = m.getItem(p, ref);
+    if (!o0) return;
+    const dr = app.dragTemp;
+    const o = dr && dr.id === o0.id ? Object.assign({}, o0, { x: dr.x, y: dr.y }) : o0;
+    const y = (o.z || 0) + 1;
+    for (const c of m.clearances(p, sc, o)) {
+      if (c.gap < 0.125) continue;
+      const wall = c.target.kind === 'wall', active = app.kp && app.kp.ref === ref && app.kp.key === 'gap:' + c.dir;
+      const hex = active ? selCol : wall ? '#15201A' : '#1E66B0';
+      const A = new THREE.Vector3(c.from[0], y, c.from[1]), B = new THREE.Vector3(c.to[0], y, c.to[1]);
+      const lm = new THREE.LineBasicMaterial({ color: col(hex), depthTest: false, transparent: true });
+      const add = (a, b) => { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), lm); l.renderOrder = 9; G.add(l); };
+      add(A, B);
+      const t = new THREE.Vector3(-c.n[1], 0, c.n[0]).multiplyScalar(4);
+      for (const q of [A, B]) add(q.clone().sub(t), q.clone().add(t));
+      const nm = wall ? '' : ' · ' + (c.target.name.length > 14 ? c.target.name.slice(0, 13) + '…' : c.target.name);
+      const sp = textSprite(fmtDim(c.gap) + nm, wall ? '#15201A' : '#1E66B0', active ? 'rgba(255,235,220,0.97)' : 'rgba(250,251,248,0.95)', { bold: true, cond: true, border: hex });
+      sp.position.copy(A).add(B).multiplyScalar(0.5); sp.position.y += 3;
+      sp.userData.dim = ref + '|gap:' + c.dir;
+      G.add(sp); this.dimSprites.push(sp);
     }
   }
 

@@ -40,7 +40,7 @@ export function locatorHtml(app, ref, key) {
     app.sel = keep.sel; app.room = keep.room; app.view = keep.view; app.ui.elevWall = keep.ew; app.ui.elevEdge = keep.ee;
   }
   body += guideSvg(g, 1 / s, pal);
-  return `<figure class="kp-loc"><svg viewBox="${bb[0]} ${bb[1]} ${bw} ${bh}" preserveAspectRatio="xMidYMid meet" style="background:${pal.canvas}" aria-hidden="true">${body}</svg>
+  return `<figure class="kp-loc" data-k="min" role="button" tabindex="0" aria-label="See it on the drawing"><span class="kp-loc-go">See it on the drawing</span><svg viewBox="${bb[0]} ${bb[1]} ${bw} ${bh}" preserveAspectRatio="xMidYMid meet" style="background:${pal.canvas}" aria-hidden="true">${body}</svg>
     <figcaption><i></i>Measure the orange line · ${esc(where)}</figcaption></figure>`;
 }
 
