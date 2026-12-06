@@ -89,3 +89,4 @@ export async function persist() {
   try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch (e) { /* ignore */ }
   return false;
 }
+export const clearSnaps = () => tx('snaps', 'readwrite', (s) => s.clear());

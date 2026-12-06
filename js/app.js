@@ -8,7 +8,7 @@ import { openKeypad, closeKeypad } from './keypad.js';
 import { measureGuide, guideBox } from './guide.js';
 import { locatorHtml } from './locator.js';
 import { renderInspector, bindInspector } from './inspector.js';
-import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
+import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal, mergeImport } from './sheets.js';
 import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint, point3, dist3, sameCtx } from './ruler.js';
 import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lists.js';
 import { gcMedia } from './media.js';
@@ -158,13 +158,13 @@ function freeValue(o, key) {
 }
 export function setObjectValue(p, o, key, v) {
   const bb = m.objBox(o), rb = objRoomBox(o);
-  if (key === 'w' || key === 'd' || key === 'h') o[key] = v;
-  else if (key === 'z') o.z = v;
-  else if (key === 'offL') o.x += rb[0] + v - bb[0];
-  else if (key === 'offB') o.y += rb[1] + v - bb[1];
-  else if (key === 'offR') o.x += rb[2] - v - bb[2];
-  else if (key === 'offF') o.y += rb[3] - v - bb[3];
-  m.syncObjDims(p, o);
+  if (key === 'w' || key === 'd' || key === 'h' || key === 'z') { o[key] = v; m.syncObjDims(p, o); app.settle(p, o); return; }
+  let x = o.x, y = o.y;
+  if (key === 'offL') x += rb[0] + v - bb[0];
+  else if (key === 'offB') y += rb[1] + v - bb[1];
+  else if (key === 'offR') x += rb[2] - v - bb[2];
+  else if (key === 'offF') y += rb[3] - v - bb[3];
+  placeClear(p, o, x, y);
 }
 // opts.calc: measuring for a calculation (ruler ref). Keeps the calculation selected and
 // "Save and next" walks through the rest of what it needs.
@@ -286,12 +286,7 @@ function openGap(it, ref, key) {
     onClose: () => { app.kp = null; app.endPeek(); app.render(); },
   });
 }
-function moveBy(p, o, n, d) {
-  o.x = Math.round((o.x + n[0] * d) * 16) / 16; o.y = Math.round((o.y + n[1] * d) * 16) / 16;
-  const r = m.roomOfPoint(p, [o.x, o.y]);
-  o.room = r ? r.id : o.room;
-  m.syncObjDims(p, o);
-}
+function moveBy(p, o, n, d) { placeClear(p, o, o.x + n[0] * d, o.y + n[1] * d); }
 // One-tap placement: N/S/E/W push to what is that way (back, front, left end, right end on the plan),
 // corners push both ways, C centers between what is around it, 'wall' and 'window' center on the
 // wall it is nearest (and pushes it there), on the wall itself or on a window in it.
@@ -438,13 +433,41 @@ app.measureCalc = (ref) => {
   app.openDim(A.needs[0].ref, A.needs[0].key, { calc: ref });
 };
 
-app.moveObject = (id, x, y) => app.commit('Move item', (p) => {
-  const o = p.objects.find((q) => q.id === id);
+// No overlap (Settings, on unless turned off): items stop at walls, trim and other items
+// instead of passing into them, and slide along them.
+app.noOverlap = () => app.p.settings.noOverlap !== false;
+app.dragTo = (o, x, y, guides) => {
+  let blocked = null;
+  if (app.noOverlap()) {
+    const prev = app.dragTemp && app.dragTemp.id === o.id ? app.dragTemp : o;
+    if (!app.dragTemp || !app.dragObs || app.dragObs.id !== o.id) app.dragObs = { id: o.id, obs: m.obstacles(app.p, app.scene, o) };
+    const r = m.moveClear(app.p, app.scene, Object.assign({}, o, { x: prev.x, y: prev.y }), x, y, { obs: app.dragObs.obs });
+    blocked = r.blocked && Math.hypot(r.x - x, r.y - y) > 0.25 ? r.blocked : null;
+    x = r.x; y = r.y;
+  }
+  app.dragTemp = { id: o.id, x, y, guides: blocked ? [] : guides, blocked };
+};
+// Inside a change: move an item toward (x, y), stopping at what is in the way (when on).
+function placeClear(p, o, x, y) {
+  if (app.noOverlap()) { const r = m.moveClear(p, m.derive(p), o, x, y); x = r.x; y = r.y; }
   o.x = Math.round(x * 16) / 16; o.y = Math.round(y * 16) / 16;
   const r = m.roomOfPoint(p, [o.x, o.y]);
-  o.room = r ? r.id : null;
+  o.room = r ? r.id : o.room;
   m.syncObjDims(p, o);
-});
+}
+app.placeClear = placeClear;
+// after a turn or a new size
+app.settle = (p, o) => { if (app.noOverlap() && m.settleInPlace(p, m.derive(p), o) === 'moved') { const r = m.roomOfPoint(p, [o.x, o.y]); o.room = r ? r.id : o.room; m.syncObjDims(p, o); app.toast('Moved a little so it does not overlap'); } };
+app.moveObject = (id, x, y) => {
+  app.dragObs = null;
+  app.commit('Move item', (p) => {
+    const o = p.objects.find((q) => q.id === id);
+    o.x = Math.round(x * 16) / 16; o.y = Math.round(y * 16) / 16;
+    const r = m.roomOfPoint(p, [o.x, o.y]);
+    o.room = r ? r.id : null;
+    m.syncObjDims(p, o);
+  });
+};
 
 /* ---------- chrome ---------- */
 app.toast = (msg, action, fn) => {
@@ -572,6 +595,7 @@ app.render = () => {
   refreshLists();
 };
 app.openLists = (opt) => openLists(opt);
+app.mergeImport = (data, name, opt) => mergeImport(app, data, name, opt);
 app.closeLists = () => closeLists();
 
 /* ---------- sheet gestures ---------- */

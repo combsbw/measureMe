@@ -211,19 +211,21 @@ export function drawPlan(app, s, pal, opt = {}) {
     let corners = so.corners;
     if (drag && drag.id === o.id) corners = m.objCorners(Object.assign({}, o, { x: drag.x, y: drag.y }));
     const isSel = sel === so.ref;
+    // softened corners: about an inch, less on small things
+    const poly = (C) => roundPath(C, Math.min(1.25, Math.min(o.w, o.d) * 0.12));
     const body = m.resolveColor(p, o.color, '#7E95AD');
     const topCol = o.top ? m.resolveColor(p, o.top.color, body) : body;
     const st = m.status(p, so.ref).state;
     const dim = focus && o.room !== focus;
     const dash = o.track && st === 'plan' && !isSel ? `stroke-dasharray="${4 * k} ${3 * k}"` : '';
     if (o.wire) {
-      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="transparent" stroke="${isSel ? pal.sel : body}" stroke-width="${(isSel ? 2.4 : 1.6) * k}" ${dash || `stroke-dasharray="${5 * k} ${3 * k}"`}/></g>`;
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><path d="${poly(corners)}" fill="transparent" stroke="${isSel ? pal.sel : body}" stroke-width="${(isSel ? 2.4 : 1.6) * k}" ${dash || `stroke-dasharray="${5 * k} ${3 * k}"`}/></g>`;
     } else if (hung) {
-      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${finish ? body : pal.surface}" fill-opacity="${isSel ? 0.35 : 0.14}" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.6}" stroke-dasharray="${6 * k} ${4 * k}"/></g>`;
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><path d="${poly(corners)}" fill="${finish ? body : pal.surface}" fill-opacity="${isSel ? 0.35 : 0.14}" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.6}" stroke-dasharray="${6 * k} ${4 * k}"/></g>`;
     } else if (!finish) {
-      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${pal.surface}" fill-opacity="0.92" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.75}" ${dash}/></g>`;
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><path d="${poly(corners)}" fill="${pal.surface}" fill-opacity="0.92" stroke="${isSel ? pal.sel : pal.ink}" stroke-width="${(isSel ? 2.4 : 1) * k}" stroke-opacity="${isSel ? 1 : 0.75}" ${dash}/></g>`;
     } else {
-      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><polygon points="${poly(corners)}" fill="${topCol}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : o.top ? body : pal.ink}" stroke-width="${(isSel ? 2.4 : o.top ? 2.2 : 0.9) * k}" stroke-opacity="${isSel ? 1 : 0.7}" ${dash}/></g>`;
+      h += `<g data-ref="${so.ref}" opacity="${dim ? 0.4 : 1}"><path d="${poly(corners)}" fill="${topCol}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : o.top ? body : pal.ink}" stroke-width="${(isSel ? 2.4 : o.top ? 2.2 : 0.9) * k}" stroke-opacity="${isSel ? 1 : 0.7}" ${dash}/></g>`;
     }
     const bb = m.bbox(corners);
     const minPx = Math.min(o.w, o.d) * s;
@@ -249,6 +251,16 @@ export function drawPlan(app, s, pal, opt = {}) {
     h += `<g pointer-events="none"><circle cx="${x}" cy="${y}" r="${9.5 * k}" fill="${pal.ink}"/><text x="${x}" y="${y + 0.5 * k}" font-size="${12 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.surface}" font-family="Barlow Condensed, system-ui" font-weight="700">${kk}</text></g>`;
   }
 
+  // stopped by something while dragging
+  if (drag && drag.blocked) {
+    const so = sc.objects.find((x) => x.item.id === drag.id);
+    if (so) {
+      const C = m.objCorners(Object.assign({}, so.item, { x: drag.x, y: drag.y })), bb = m.bbox(C);
+      const nm = drag.blocked.kind === 'item' ? drag.blocked.name : drag.blocked.kind === 'trim' ? 'the ' + drag.blocked.name : 'the wall';
+      const txt = 'Stopped by ' + nm, w = (txt.length * 6.4 + 14) * k;
+      h += `<g pointer-events="none"><rect x="${(bb[0] + bb[2]) / 2 - w / 2}" y="${bb[1] - 30 * k}" width="${w}" height="${19 * k}" rx="${9.5 * k}" fill="${pal.warn}"/><text x="${(bb[0] + bb[2]) / 2}" y="${bb[1] - 20.5 * k}" font-size="${11.5 * k}" text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="Barlow, system-ui" font-weight="700">${esc(txt)}</text></g>`;
+    }
+  }
   // snap guides
   if (drag && drag.guides) {
     for (const gd of drag.guides) {
@@ -260,6 +272,19 @@ export function drawPlan(app, s, pal, opt = {}) {
 }
 
 const PLAN_AD = { view: 'plan', ctx: () => null, toDisp: (q) => q };
+// a closed outline with rounded corners (r in inches)
+export function roundPath(C, r) {
+  const n = C.length;
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const a = C[(i + n - 1) % n], b = C[i], c = C[(i + 1) % n];
+    const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const rr = Math.min(r, la / 2, lc / 2);
+    const p0 = [b[0] + ((a[0] - b[0]) / la) * rr, b[1] + ((a[1] - b[1]) / la) * rr], p1 = [b[0] + ((c[0] - b[0]) / lc) * rr, b[1] + ((c[1] - b[1]) / lc) * rr];
+    d += `${i ? 'L' : 'M'}${p0[0]},${p0[1]} Q${b[0]},${b[1]} ${p1[0]},${p1[1]} `;
+  }
+  return d + 'Z';
+}
 function planRulers(app, k, pal, sel, selPass) {
   let h = '';
   const show = app.p.settings.showRulers !== false;
@@ -572,7 +597,7 @@ export class PlanView {
     const app = this.app, { o, dx, dy } = this.dragO;
     const snap = app.p.settings.snap !== false;
     const r = snap ? m.snapObject(app.p, app.scene, o, w[0] + dx, w[1] + dy, { grid: app.p.settings.grid || 0, tol: 10 / this.pz.s }) : { x: w[0] + dx, y: w[1] + dy, guides: [] };
-    app.dragTemp = { id: o.id, x: r.x, y: r.y, guides: r.guides };
+    app.dragTo(o, r.x, r.y, r.guides);
     this.render();
   }
   dragEnd(cancel) {

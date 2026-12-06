@@ -1,20 +1,20 @@
 // Menus and full-screen sheets: lists, add item, finishes, photos, import/export, updates, settings.
 import * as m from './model.js';
 import { fmtFtIn } from './measure.js';
-import { snapshot, listSnaps, kvGet, kvSet } from './store.js';
+import { snapshot, listSnaps, kvGet, kvSet, clearSnaps } from './store.js';
 import { openKeypad } from './keypad.js';
 import { openColorPicker, openFinishEditor } from './color.js';
 import { applyUpdate, validateUpdate, UPDATE_SCHEMA } from './updates.js';
 import { drawPlan, palette } from './plan.js';
 import { drawElev } from './elev.js';
-import { exportMedia, importMedia } from './media.js';
+import { exportMedia, importMedia, gcMedia } from './media.js';
 import { mediaIds, LISTS_SCHEMA } from './listmodel.js';
-import { mergeListsData } from './lists.js';
+import { mergeProject, mergeListLines, undoMerge, receiptText, receiptCount, newImportId } from './merge.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.5.0';
+export const APP_VERSION = '1.6.0';
 
 function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -91,7 +91,8 @@ export function openMenu(app) {
     ['rulers', 'Rulers and spans', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
     ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
     ['json', 'Export data file', 'Everything, with list photos. Back up or move to another device'],
-    ['import', 'Import a file', 'A measureMe data file, lists file or design update'],
+    ['import', 'Import a file', 'Adds a measureMe data or lists file to yours, or applies a design update'],
+    ...((app.p.imports || []).length ? [['imports', 'Past imports', `${app.p.imports.length} · undo one`]] : []),
     ['updates', 'Design updates', 'Changes pushed to the project repo'],
     ['snaps', 'Snapshots', 'Restore an earlier version'],
     ['settings', 'Settings', 'Tolerance, snapping, theme'],
@@ -104,7 +105,7 @@ export function openMenu(app) {
     w.remove();
     ({
       next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
-      lists: () => app.openLists(), add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
+      lists: () => app.openLists(), add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app), imports: () => openImports(app),
       updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
     })[b.dataset.k]();
   });
@@ -387,35 +388,109 @@ export function importFile(app) {
     let data;
     try { data = JSON.parse(await f.text()); } catch (e) { app.toast('That file is not valid JSON'); return; }
     if (data.schema === UPDATE_SCHEMA) { reviewUpdate(app, data); return; }
-    if (data.schema === LISTS_SCHEMA) { await mergeListsData(data); return; }
+    if (data.schema === LISTS_SCHEMA) { await mergeImport(app, data, f.name); return; }
     if (data.schema !== m.SCHEMA) { app.toast('That is not a measureMe file'); return; }
-    const when = `${data.name || 'Project'}, saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'unknown date'}.`;
-    const nLists = Array.isArray(data.lists) ? data.lists.length : 0;
-    const how = nLists ? await chooseImport(when, nLists) : ((await confirmModal('Replace the project with this file?', when + ' A snapshot of the current project is saved first.', 'Replace')) ? 'replace' : null);
-    if (!how) return;
-    if (how === 'merge') { await mergeListsData(data); return; }
-    await snapshot(app.p, 'Before import');
-    await importMedia(data._media);
-    const photos = data._photos; delete data._photos; delete data._media; delete data._exported; delete data._app;
-    m.migrate(data);
-    if (Array.isArray(photos)) { app.photos = photos; await kvSet('photos', photos); }
-    app.replaceProject(data, 'Import');
-    app.toast('Imported');
+    const how = await chooseImport(app, data, f.name);
+    if (how === 'merge') await mergeImport(app, data, f.name);
+    else if (how === 'replace' && (await confirmReplace(app, data, f.name))) await replaceAll(app, data);
   };
   inp.click();
 }
 
-function chooseImport(when, nLists) {
+// Add a file to what is here. Never overwrites, never adds the same thing twice, and keeps a
+// receipt so it can be undone later (Menu, Past imports) even after other changes.
+export async function mergeImport(app, data, name, opt = {}) {
+  const inc = data.schema === m.SCHEMA ? m.migrate(JSON.parse(JSON.stringify(data))) : { lists: Array.isArray(data.lists) ? data.lists : [] };
+  if (opt.listsOnly) for (const k of ['house', 'rooms', 'openings', 'structures', 'objects', 'finishes', 'rulers', 'appliedUpdates']) delete inc[k];
+  await importMedia(data._media);
+  // reference photos: new ones only (same id or same picture is a duplicate)
+  const photos = opt.listsOnly ? [] : (Array.isArray(data._photos) ? data._photos : []).filter((ph) => ph && ph.id && ph.data && !app.photos.some((x) => x.id === ph.id || x.data === ph.data));
+  // nothing new: say so without touching anything
+  const trial = JSON.parse(JSON.stringify(app.p));
+  const t = inc.house || inc.rooms ? mergeProject(trial, JSON.parse(JSON.stringify(inc))) : (() => { const L = mergeListLines(trial, inc.lists); return { lists: L.added, dims: [], dup: L.dup }; })();
+  if (!receiptCount(t) && !(t.dims || []).length && !photos.length) { app.toast(`Nothing new in that file${t.dup ? ` (${t.dup} duplicate${t.dup > 1 ? 's' : ''} skipped)` : ''}`); return null; }
+  const id = newImportId();
+  let rc = null;
+  const before = app.undo.length;
+  app.commit(`Import ${name || 'file'}`, (pp) => {
+    rc = inc.house || inc.rooms ? mergeProject(pp, inc) : (() => { const L = mergeListLines(pp, inc.lists); return { rooms: [], features: [], openings: [], structures: [], objects: [], finishes: [], rulers: [], lists: L.added, dims: [], updates: [], dup: L.dup }; })();
+    rc.photos = photos.map((ph) => ph.id);
+    if (receiptCount(rc) || rc.dims.length || rc.photos.length) pp.imports = (pp.imports || []).concat([{ id, at: new Date().toISOString(), file: name || 'file', rc }]).slice(-20);
+  });
+  if (app.undo.length === before) return null; // the commit failed and said why
+  if (photos.length) { app.photos = app.photos.concat(photos); await kvSet('photos', app.photos); }
+  const added = receiptCount(rc) + rc.dims.length + rc.photos.length;
+  if (!added) { app.toast(`Nothing new in that file${rc.dup ? ` (${rc.dup} duplicate${rc.dup > 1 ? 's' : ''} skipped)` : ''}`); return rc; }
+  app.toast(`Added ${receiptText(rc)}${rc.dup ? ` · ${rc.dup} duplicate${rc.dup > 1 ? 's' : ''} skipped` : ''}`, 'Undo import', () => undoImport(app, id));
+  return rc;
+}
+export async function undoImport(app, id) {
+  const entry = (app.p.imports || []).find((x) => x.id === id);
+  if (!entry) { app.toast('That import was already undone'); return; }
+  let res = null;
+  app.commit(`Undo import ${entry.file}`, (pp) => {
+    res = undoMerge(pp, entry.rc);
+    pp.imports = (pp.imports || []).filter((x) => x.id !== id);
+  });
+  if (!res) return;
+  if ((entry.rc.photos || []).length) { const s2 = new Set(entry.rc.photos); app.photos = app.photos.filter((x) => !s2.has(x.id)); await kvSet('photos', app.photos); }
+  app.toast(`Import undone${res.kept ? `. ${res.kept} measurement${res.kept > 1 ? 's' : ''} you changed since were kept` : ''}`);
+}
+export function openImports(app) {
+  const list = (app.p.imports || []).slice().reverse();
+  const w = sheet('Past imports', 'Undo takes out what an import added. Anything you changed since is kept.', list.map((x) => `<div class="list-item" style="cursor:default"><span></span><span>${esc(x.file)}<small>${new Date(x.at).toLocaleString()} · ${esc(receiptText(x.rc))}</small></span><button class="btn small" data-undo="${esc(x.id)}">Undo</button></div>`).join('') || '<p class="empty">No imports to undo.</p>');
+  w.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-undo]');
+    if (!b) return;
+    w.remove();
+    await undoImport(app, b.dataset.undo);
+  });
+}
+
+function chooseImport(app, data, name) {
+  const when = `${esc(name || data.name || 'File')} · saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'at an unknown date'}`;
   return new Promise((res) => {
-    const w = sheet('Import this file?', esc(when), `
-      <button class="list-item" data-how="merge"><span></span><span>Add its lists to mine<small>${nLists} line${nLists > 1 ? 's' : ''} with their photos and links. Your plan and measurements stay as they are. Lines you both have keep the newest edit.</small></span>${CHEV}</button>
-      <button class="list-item" data-how="replace"><span></span><span>Replace everything<small>The plan, measurements, lists and photos all come from the file. A snapshot of your current project is saved first.</small></span>${CHEV}</button>
+    const w = sheet('Import this file?', when, `
+      <button class="list-item imp-main" data-how="merge"><span></span><span>Add to my data <b class="cnt" style="font-size:11px">Recommended</b><small>Adds rooms, items, rulers, list lines and photos you don't have yet, and fills in measurements you haven't taken. Nothing you have is changed or removed, and nothing is added twice. You can undo it.</small></span>${CHEV}</button>
+      <button class="list-item" data-how="replace"><span></span><span style="color:var(--warn)">Replace all my data<small>Deletes everything on this device and uses the file instead. Cannot be undone.</small></span>${CHEV}</button>
       <div class="row-btns" style="margin-top:10px"><button class="btn" data-x>Cancel</button></div>`);
     w.addEventListener('click', (e) => {
       const b = e.target.closest('[data-how]');
       if (b) { w.remove(); res(b.dataset.how); } else if (e.target === w || e.target.closest('[data-x]')) res(null);
     });
   });
+}
+// Replacing wipes this device: say so plainly, offer an export first, and require a tick.
+function confirmReplace(app, data, name) {
+  return new Promise((res) => {
+    const w = sheet('Delete my data and replace it?', '', `
+      <p style="margin:0 0 10px">Everything on this device will be <b>deleted</b> and replaced with <b>${esc(name || 'the file')}</b>: the plan, every measurement, rulers, lists, colors, reference photos, list photos, saved snapshots and the undo history.</p>
+      <p style="margin:0 0 12px;color:var(--warn);font-weight:600">This cannot be undone.</p>
+      <div class="row-btns" style="margin-bottom:12px"><button class="btn" data-export>Export my data first</button></div>
+      <label class="toggle"><span>I understand my data on this device will be deleted</span><span class="switch"><input type="checkbox" data-ok><i></i></span></label>
+      <div class="row-btns" style="margin-top:12px"><button class="btn" data-x>Cancel</button><button class="btn danger" data-go disabled>Delete and replace</button></div>`);
+    const go = w.querySelector('[data-go]');
+    w.querySelector('[data-ok]').addEventListener('change', (e) => { go.disabled = !e.target.checked; });
+    w.querySelector('[data-export]').addEventListener('click', (e) => { e.stopPropagation(); exportJSON(app); });
+    go.addEventListener('click', (e) => { e.stopPropagation(); w.remove(); res(true); });
+    w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('[data-x]')) res(false); });
+  });
+}
+async function replaceAll(app, data) {
+  const photos = Array.isArray(data._photos) ? data._photos : [];
+  const media = data._media;
+  const p = JSON.parse(JSON.stringify(data));
+  delete p._photos; delete p._media; delete p._exported; delete p._app; delete p.imports;
+  m.migrate(p);
+  try { await clearSnaps(); } catch (e) { /* no snapshots */ }
+  await gcMedia(new Set());
+  await importMedia(media);
+  app.photos = photos; await kvSet('photos', photos);
+  app.sel = null; app.room = null; app.mdraft = null; app.rulerPick = null;
+  app.replaceProject(p, 'Replace');
+  app.undo = []; app.redo = [];
+  app.render();
+  app.toast('Your data was replaced with the file');
 }
 
 /* ---------- design updates ---------- */
@@ -519,6 +594,7 @@ export function openSettings(app) {
       <p class="note">How far corner + width + corner can be from the wall length before a check is flagged.</p></div>
     <div class="sec"><h3>Snapping when you move items</h3>
       <div class="toggle"><span>Snap to walls and items</span><span class="switch"><input type="checkbox" data-snap ${s.snap !== false ? 'checked' : ''}><i></i></span></div>
+      <div class="toggle"><span>No overlap<small style="display:block;color:var(--muted);font-size:12px">Items stop at walls, baseboards, window and door casings and other items instead of passing into them. Rugs, coverings and wireframes are exempt.</small></span><span class="switch"><input type="checkbox" data-overlap ${s.noOverlap !== false ? 'checked' : ''}><i></i></span></div>
       <div class="chips" style="margin-top:8px"><span class="ctx-label">Grid</span>${grid.map(([v, l]) => `<button class="chip" data-grid="${v}" aria-pressed="${(s.grid || 0) === v}">${l}</button>`).join('')}</div></div>
     <div class="sec"><h3>Theme</h3><div class="chips">${['system', 'light', 'dark'].map((t) => `<button class="chip" data-theme="${t}" aria-pressed="${app.ui.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div></div>
     <div class="sec"><h3>Project</h3><label class="field"><span>Name</span><input type="text" data-name value="${esc(p.name)}"></label>
@@ -539,6 +615,7 @@ export function openSettings(app) {
     if (b.dataset.tol || b.dataset.grid || b.dataset.theme) { w.remove(); openSettings(app); }
   });
   w.querySelector('[data-snap]').addEventListener('change', (e) => app.commit('Snap', (pp) => { pp.settings.snap = e.target.checked; }));
+  w.querySelector('[data-overlap]').addEventListener('change', (e) => app.commit(e.target.checked ? 'No overlap on' : 'No overlap off', (pp) => { pp.settings.noOverlap = e.target.checked; }));
   w.querySelector('[data-name]').addEventListener('change', (e) => { const v = e.target.value.trim(); if (v) app.commit('Rename project', (pp) => { pp.name = v; }); });
 }
 export async function openAbout(app) {

@@ -728,15 +728,13 @@ export async function exportListsFile() {
   const data = { schema: L.LISTS_SCHEMA, project: app.p.name, scope: S.scope, exported: new Date().toISOString(), lists, _media: await media.exportMedia([...L.mediaIds(lists)]) };
   await download(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `measureMe-lists-${fileSlug(S.scope === 'all' ? 'house' : L.spaceName(app.p, S.scope))}-${stamp()}.json`);
 }
-// Lists from a lists file or a full measureMe file. Adds and updates; never removes.
-export async function mergeListsData(data) {
+// Lists from a lists file or a full measureMe file: added to what is here, never overwriting,
+// never adding the same line twice. Undo from the message or Menu, Past imports.
+export async function mergeListsData(data, name) {
   const lists = Array.isArray(data.lists) ? data.lists : [];
   if (!lists.length) { app.toast('No lists in that file'); return null; }
-  const n = await media.importMedia(data._media);
-  let res;
-  app.commit('Add lists from a file', (pp) => { res = L.mergeLists(pp, lists); });
+  const res = await app.mergeImport(data, name || 'lists file', { listsOnly: true });
   if (S.open) render();
-  app.toast(`${res.added} line${res.added === 1 ? '' : 's'} added${res.updated ? `, ${res.updated} updated` : ''}${n ? `, ${n} photo${n > 1 ? 's' : ''}` : ''}`);
   return res;
 }
 function importListsFile() {
@@ -748,7 +746,7 @@ function importListsFile() {
     let data;
     try { data = JSON.parse(await f.text()); } catch (e) { app.toast('That file is not valid JSON'); return; }
     if (data.schema !== L.LISTS_SCHEMA && data.schema !== m.SCHEMA) { app.toast('That is not a measureMe lists or data file'); return; }
-    await mergeListsData(data);
+    await mergeListsData(data, f.name);
   };
   inp.click();
 }

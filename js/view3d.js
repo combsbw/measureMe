@@ -2,6 +2,21 @@
 // World mapping: X = plan x, Y = height (z), Z = plan y. Units are inches.
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
+import { RoundedBoxGeometry } from '../vendor/three/RoundedBoxGeometry.js';
+// Items get softened edges: a radius of about an inch, less on thin things.
+const edgeR = (w, h, d) => Math.max(0.05, Math.min(1.25, Math.min(w, h, d) * 0.12));
+const softBox = (w, h, d) => new RoundedBoxGeometry(w, h, d, 3, edgeR(w, h, d));
+// outline of a soft box: rounded rectangles at the top and bottom
+function softOutline(w, h, d, mat) {
+  const r = Math.min(edgeR(w, h, d), w / 2 - 0.01, d / 2 - 0.01), g = new THREE.Group();
+  const shape = new THREE.Shape();
+  const x0 = -w / 2, x1 = w / 2, z0 = -d / 2, z1 = d / 2;
+  shape.moveTo(x0 + r, z0); shape.lineTo(x1 - r, z0); shape.quadraticCurveTo(x1, z0, x1, z0 + r); shape.lineTo(x1, z1 - r); shape.quadraticCurveTo(x1, z1, x1 - r, z1);
+  shape.lineTo(x0 + r, z1); shape.quadraticCurveTo(x0, z1, x0, z1 - r); shape.lineTo(x0, z0 + r); shape.quadraticCurveTo(x0, z0, x0 + r, z0);
+  const pts = shape.getPoints(4).map((q) => new THREE.Vector3(q.x, 0, q.y));
+  for (const y of [-h / 2 + 0.05, h / 2 - 0.05]) { const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat); l.position.y = y; g.add(l); }
+  return g;
+}
 import * as m from './model.js';
 import { rulerPts, elevFrame, rulerBasis, planPoint, point3, heightOf, dist3 } from './ruler.js';
 import { fmtDim } from './measure.js';
@@ -329,13 +344,13 @@ export class View3D {
         hit.position.y = o.h / 2; hit.userData.ref = so.ref; grp.add(hit); this.pick.push(hit);
       } else {
         const op = o.opacity ?? 1;
-        const bm = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h - topT, o.d), this.mat(body, op < 1 ? { transparent: true, opacity: op, depthWrite: false } : {}));
+        const bm = new THREE.Mesh(softBox(o.w, o.h - topT, o.d), this.mat(body, op < 1 ? { transparent: true, opacity: op, depthWrite: false } : {}));
         bm.position.y = (o.h - topT) / 2; bm.userData.ref = so.ref; grp.add(bm); this.pick.push(bm);
         if (o.top) {
-          const tm = new THREE.Mesh(new THREE.BoxGeometry(o.w + 1, topT, o.d + 1), this.mat(m.resolveColor(p, o.top.color, body), { roughness: 0.4 }));
+          const tm = new THREE.Mesh(softBox(o.w + 1, topT, o.d + 1), this.mat(m.resolveColor(p, o.top.color, body), { roughness: 0.4 }));
           tm.position.y = o.h - topT / 2; tm.userData.ref = so.ref; grp.add(tm); this.pick.push(tm);
         }
-        const eg = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(o.w, o.h, o.d)), new THREE.LineBasicMaterial({ color: col(isSel ? selCol : '#1b241f'), transparent: !isSel, opacity: isSel ? 1 : 0.35 }));
+        const eg = softOutline(o.w, o.h, o.d, new THREE.LineBasicMaterial({ color: col(app.dragTemp && app.dragTemp.id === o.id && app.dragTemp.blocked ? '#C2410C' : isSel ? selCol : '#1b241f'), transparent: !isSel, opacity: isSel ? 1 : 0.35 }));
         eg.position.y = o.h / 2; grp.add(eg);
       }
       if (ui.labels && o.label !== false && !roof) {
@@ -809,7 +824,7 @@ export class View3D {
     const fp = this.floorPoint(e, o.z || 0);
     if (!fp) return;
     const r = app.p.settings.snap !== false ? m.snapObject(app.p, app.scene, o, fp.x + dx, fp.z + dy, { grid: app.p.settings.grid || 0, tol: 3 }) : { x: fp.x + dx, y: fp.z + dy, guides: [] };
-    app.dragTemp = { id: o.id, x: r.x, y: r.y, guides: r.guides };
+    app.dragTo(o, r.x, r.y, r.guides);
     this.rebuild();
   }
   // what a dragged end snapped to, shown beside it

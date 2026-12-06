@@ -7,6 +7,7 @@ import { applyUpdate, validateUpdate } from '../js/updates.js';
 import * as L from '../js/listmodel.js';
 import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler, point3, legsOf, describeAnchor } from '../js/ruler.js';
 import { measureGuide } from '../js/guide.js';
+import { mergeProject, undoMerge, mergeListLines, receiptCount } from '../js/merge.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -609,6 +610,45 @@ t('gaps around an item: nearest wall or item each way, at overlapping heights', 
   const F2 = m.clearances(p, sc, sofa).find((c) => c.dir === 'F');
   assert.equal(F2.target.name, 'Chair'); assert.ok(near(F2.gap, 330 - 319));
   assert.equal(m.wallStop(p, sofa), m.trimSpec(p).bt);
+});
+
+/* ---------- importing: add, never overwrite, never duplicate, undo ---------- */
+t('merge import adds what is new and changes nothing that is here', () => {
+  const mine = m.migrate(seed()), theirs = m.migrate(seed());
+  m.setMeasure(mine, 'op:F2', 'width', 35.5);
+  m.setMeasure(theirs, 'op:F2', 'width', 36); // a different value: mine is kept
+  m.setMeasure(theirs, 'op:F3', 'width', 35.25); // not measured here: filled in
+  mine.objects[0].name = 'My island';
+  theirs.objects.push({ id: 'sofa1', kind: 'object', name: 'Sofa', room: 'liv', x: 300, y: 300, z: 0, w: 84, d: 38, h: 34, rot: 0, track: false, dims: null });
+  theirs.objects.push({ id: 'sofa1-copy', kind: 'object', name: 'sofa', room: 'liv', x: 300.4, y: 300, z: 0, w: 84, d: 38, h: 34, rot: 0, track: false, dims: null }); // same sofa twice
+  theirs.lists = [{ id: 'n1', space: 'kit', text: 'Pantry', order: 1 }, { id: 'n2', parent: 'n1', text: 'Brackets', order: 1 }, { id: 'n3', space: 'kit', text: 'pantry ', order: 2 }];
+  const n0 = mine.objects.length;
+  const rc = mergeProject(mine, theirs);
+  assert.equal(m.getItem(mine, 'op:F2').dims.width.val, 35.5);
+  assert.equal(m.getItem(mine, 'op:F3').dims.width.val, 35.25);
+  assert.equal(mine.objects[0].name, 'My island');
+  assert.equal(mine.objects.length, n0 + 1);
+  assert.deepEqual(rc.objects, ['sofa1']);
+  assert.equal(mine.lists.length, 2);
+  assert.equal(rc.dup, 2);
+  // importing the same file again adds nothing
+  const rc2 = mergeProject(mine, theirs);
+  assert.equal(receiptCount(rc2), 0); assert.equal(rc2.dims.length, 0);
+  // undo takes out what it added, and keeps a measurement changed since
+  m.setMeasure(mine, 'op:F3', 'width', 35.3125);
+  const u = undoMerge(mine, rc);
+  assert.equal(mine.objects.length, n0);
+  assert.equal(mine.lists.length, 0);
+  assert.equal(m.getItem(mine, 'op:F3').dims.width.val, 35.3125);
+  assert.equal(u.kept, 1);
+});
+t('list import attaches steps under a line that is already here', () => {
+  const p = m.migrate(seed());
+  p.lists = [{ id: 'a', space: 'kit', parent: null, order: 1, text: 'Pantry shelves', done: true, images: [], links: [] }];
+  const r = mergeListLines(p, [{ id: 'x', space: 'kit', text: 'Pantry Shelves' }, { id: 'y', parent: 'x', text: 'Buy brackets' }, { id: 'y2', parent: 'x', text: 'buy brackets' }]);
+  assert.equal(r.added.length, 1); assert.equal(r.dup, 2);
+  assert.equal(p.lists.find((q) => q.text === 'Buy brackets').parent, 'a');
+  assert.equal(p.lists.find((q) => q.id === 'a').done, true);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -143,6 +143,12 @@ Lines are stored flat. A line with a `parent` is a step under that line, to any 
 - `images`: ids in the device's photo store (see below). The project holds only the ids.
 - Checking a line checks its steps. `updated` decides which copy wins when lists from two devices are merged.
 
+### Imports
+
+`imports`: receipts of merge imports, newest last (up to 20): `{ id, at, file, rc }`, where `rc` lists the ids added per collection (`rooms`, `features` as `[roomId, featureId]`, `openings`, `structures`, `objects`, `finishes`, `rulers`, `lists`), the measurements filled in (`dims` as `[ref, key, value]`), applied update ids and reference photo ids. Undoing an import removes those items if still there and clears those measurements unless they changed since.
+
+`settings.noOverlap` (default on): items cannot be moved into walls, trim or other items.
+
 ### List photos and files that carry them
 
 List photos are kept in IndexedDB (store `media`), downsized once to 2048 px on the long edge (JPEG), with a 240 px thumbnail. Every file that can carry lines also carries the photos they use, as data URLs keyed by id:
@@ -152,7 +158,7 @@ List photos are kept in IndexedDB (store `media`), downsized once to 2048 px on 
 - **Data file** (menu, Export data file): the whole project plus `_media` and `_photos` (reference photos). Importing one offers **Add its lists to mine** (merge, the plan is untouched) or **Replace everything**.
 - **Lists file** (Lists, ⋯, Export a lists file): `{ "schema": "measureme-lists/1", "project", "scope", "exported", "lists": [...], "_media": {...} }` for the whole house or one space. Importing one merges.
 - **Web page** (Lists, ⋯, Save as a web page): one HTML file with the photos embedded and the links live. For reading and printing; it is not imported.
-- Merging adds lines with new ids, takes an incoming copy of an existing line only when its `updated` is later, puts lines whose space is unknown in Whole house, and never deletes. Photos with ids already on the device are kept as they are.
+- Merging only adds. A line already here (same id, or the same text under the same parent in the same space) is not added again or changed; steps from the file attach under the line that is here. Lines whose space is unknown go in Whole house. Photos with ids already on the device are kept as they are.
 - Photos nothing refers to (not the project, a snapshot or the undo history) are cleaned up a few seconds after the app starts.
 
 ## Design updates

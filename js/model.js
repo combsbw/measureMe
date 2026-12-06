@@ -1,4 +1,5 @@
 // measureMe data model. Pure functions, no DOM, so they run in Node too.
+import { makeItem } from './listmodel.js';
 // Coordinates: inches. x runs along the house from the left end wall (A–D),
 // y runs from the back wall (A–B) toward the front, z is up from the finished floor.
 // Corners: A back-left, B back-right, C front-right, D front-left.
@@ -381,6 +382,8 @@ export function checks(p, ref) {
 // Bring a saved project up to date with the current data model.
 export function migrate(p) {
   for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'lists', 'appliedUpdates']) p[k] = p[k] || [];
+  // list lines from any source get every field they need
+  p.lists = p.lists.filter((x) => x && x.id).map((x) => makeItem(x));
   p.settings = p.settings || {};
   if (p.settings.showRulers == null) p.settings.showRulers = true;
   const d = p.house && p.house.dims;
@@ -781,6 +784,140 @@ export function clearances(p, scene, o, opt = {}) {
   }
   return out;
 }
+/* ---------------- no overlap ---------------- */
+// Things an item cannot pass through, as convex outlines on the plan: other items at an
+// overlapping height, wall bodies (open through doorways), baseboards for floor-level items,
+// and window and door casings at their heights. Window coverings, wireframes and rugs are exempt.
+export const physical = (o) => !o.wire && o.cat !== 'covering' && o.h >= 1.5;
+export function obstacles(p, scene, o) {
+  const out = [];
+  if (!physical(o)) return out;
+  const z0 = o.z || 0, z1 = z0 + o.h;
+  const over = (a, b) => b > z0 + 0.25 && a < z1 - 0.25;
+  for (const so of scene.objects) {
+    const q = so.item;
+    if (q.id === o.id || !physical(q)) continue;
+    const qz = q.z || 0;
+    if (!over(qz, qz + q.h)) continue;
+    out.push({ poly: so.corners, kind: 'item', name: q.name });
+  }
+  const T = trimSpec(p), M = scene.M;
+  const trim = !o.track; // built-ins are scribed to the wall; furniture meets the trim
+  for (const { item: r, g } of scene.rooms) {
+    for (const e of g.edges) {
+      if (e.type === 'open') continue;
+      const th = e.type === 'ext' ? M.ext : 4.5;
+      const band = (t0, t1, q0, q1) => {
+        t0 = Math.max(0, t0); t1 = Math.min(e.len, t1);
+        if (t1 - t0 < 0.01) return null;
+        const P = (t, q) => [e.a[0] + e.u[0] * t + e.n[0] * q, e.a[1] + e.u[1] * t + e.n[1] * q];
+        return [P(t0, q0), P(t1, q0), P(t1, q1), P(t0, q1)];
+      };
+      const holes = holesOnEdge(scene, e, M.ext).slice().sort((a, b) => a.t0 - b.t0);
+      // the wall itself, open through doorways up to their head
+      let t = 0;
+      const doors = holes.filter((h) => h.z0 < 1 && z0 < h.z1 - 0.25);
+      for (const h of doors) { const b = band(t, h.t0, -th, 0); if (b) out.push({ poly: b, kind: 'wall', name: `${r.name} wall ${e.i + 1}` }); t = Math.max(t, h.t1); }
+      const b = band(t, e.len, -th, 0); if (b) out.push({ poly: b, kind: 'wall', name: `${r.name} wall ${e.i + 1}` });
+      if (!trim) continue;
+      if (z0 < T.bh) {
+        let s0 = 0;
+        for (const h of holes.filter((x) => x.z0 < 1)) { const bb = band(s0, h.t0 - T.cw, 0, T.bt); if (bb) out.push({ poly: bb, kind: 'trim', name: 'baseboard' }); s0 = Math.max(s0, h.t1 + T.cw); }
+        const bb = band(s0, e.len, 0, T.bt); if (bb) out.push({ poly: bb, kind: 'trim', name: 'baseboard' });
+      }
+      for (const h of holes) {
+        const door = h.z0 < 1, top = h.z1 + T.ch, bot = door ? 0 : h.z0 - T.cw;
+        const push = (t0, t1, a, c) => { if (!over(a, c)) return; const bb = band(t0, t1, 0, T.ct); if (bb) out.push({ poly: bb, kind: 'trim', name: 'casing' }); };
+        push(h.t0 - T.cw, h.t0, bot, top); push(h.t1, h.t1 + T.cw, bot, top); // sides
+        push(h.t0 - T.cw, h.t1 + T.cw, h.z1, top); // head
+        if (!door) push(h.t0 - T.cw, h.t1 + T.cw, bot, h.z0); // under a window
+      }
+    }
+  }
+  return out;
+}
+// Separating-axis test of two convex outlines: null when apart, else the shortest push for a out of b.
+function sat(a, b) {
+  let best = null;
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const p0 = poly[i], p1 = poly[(i + 1) % poly.length];
+      let nx = -(p1[1] - p0[1]), ny = p1[0] - p0[0];
+      const L = Math.hypot(nx, ny);
+      if (L < 1e-9) continue;
+      nx /= L; ny /= L;
+      let amin = Infinity, amax = -Infinity, bmin = Infinity, bmax = -Infinity;
+      for (const q of a) { const v = q[0] * nx + q[1] * ny; amin = Math.min(amin, v); amax = Math.max(amax, v); }
+      for (const q of b) { const v = q[0] * nx + q[1] * ny; bmin = Math.min(bmin, v); bmax = Math.max(bmax, v); }
+      const o = Math.min(amax, bmax) - Math.max(amin, bmin);
+      if (o <= 0.01) return null;
+      if (!best || o < best.d) best = { d: o, n: [nx, ny] };
+    }
+  }
+  return best;
+}
+const centroid = (poly) => [poly.reduce((s, q) => s + q[0], 0) / poly.length, poly.reduce((s, q) => s + q[1], 0) / poly.length];
+export function overlapAt(p, scene, o, x, y, obs) {
+  const C = objCorners(Object.assign({}, o, { x, y }));
+  for (const ob of obs || obstacles(p, scene, o)) if (sat(C, ob.poly)) return ob;
+  return null;
+}
+// Push an item at (x, y) out of whatever it overlaps, toward the side `from` was on.
+function pushOut(o, x, y, obs, from) {
+  for (let it = 0; it < 12; it++) {
+    const C = objCorners(Object.assign({}, o, { x, y }));
+    let hit = null;
+    for (const ob of obs) { const r = sat(C, ob.poly); if (r && (!hit || r.d > hit.r.d)) hit = { ob, r }; }
+    if (!hit) return { x, y, ok: true };
+    const oc = centroid(hit.ob.poly), ref = from || [x, y];
+    const sg = (ref[0] - oc[0]) * hit.r.n[0] + (ref[1] - oc[1]) * hit.r.n[1] >= 0 ? 1 : -1;
+    x += hit.r.n[0] * sg * (hit.r.d + 0.002); y += hit.r.n[1] * sg * (hit.r.d + 0.002);
+  }
+  return { x, y, ok: !obs.some((ob) => sat(objCorners(Object.assign({}, o, { x, y })), ob.poly)) };
+}
+// Move an item from where it is toward (x, y) without passing through anything: small steps,
+// each pushed out of what it touches, so it slides along walls and stops at items.
+// Returns { x, y, blocked: obstacle or null }.
+export function moveClear(p, scene, o, x, y, opt = {}) {
+  let obs = opt.obs || obstacles(p, scene, o);
+  let cx = o.x, cy = o.y;
+  // whatever it already overlaps where it starts does not hold it, so it can be moved clear
+  const C0 = objCorners(o);
+  obs = obs.filter((ob) => !sat(C0, ob.poly));
+  if (!obs.length) return { x, y, blocked: null };
+  const step = Math.max(0.5, Math.min(3, Math.min(o.w, o.d) / 3));
+  let tx = x, ty = y, blocked = null;
+  for (let guard = 0; guard < 800; guard++) {
+    const dx = tx - cx, dy = ty - cy, d = Math.hypot(dx, dy);
+    if (d < 1e-4) break;
+    const k = Math.min(1, step / d), nx = cx + dx * k, ny = cy + dy * k;
+    const hit = overlapAt(p, scene, o, nx, ny, obs);
+    if (!hit) { cx = nx; cy = ny; continue; }
+    blocked = hit;
+    const r = pushOut(o, nx, ny, obs, [cx, cy]);
+    if (!r.ok || Math.hypot(r.x - cx, r.y - cy) > step * 2) break;
+    const px = r.x - nx, py = r.y - ny, pl = Math.hypot(px, py);
+    const moved = Math.hypot(r.x - cx, r.y - cy);
+    cx = r.x; cy = r.y;
+    // slide: drop the part of the remaining move that goes into what it hit
+    if (pl > 1e-9) { const ux = px / pl, uy = py / pl, into = (tx - cx) * ux + (ty - cy) * uy; if (into < 0) { tx -= ux * into; ty -= uy * into; } }
+    if (moved < 1e-4 && Math.hypot(tx - cx, ty - cy) > 1e-4 && guard > 4) {
+      // wedged in a corner: stop here
+      const t2 = overlapAt(p, scene, o, cx + (tx - cx) * Math.min(1, step / Math.hypot(tx - cx, ty - cy)), cy + (ty - cy) * Math.min(1, step / Math.hypot(tx - cx, ty - cy)), obs);
+      if (t2) break;
+    }
+  }
+  return { x: cx, y: cy, blocked };
+}
+// After a turn or a size change: nudge it out of anything it now overlaps.
+export function settleInPlace(p, scene, o) {
+  const obs = obstacles(p, scene, o);
+  if (!overlapAt(p, scene, o, o.x, o.y, obs)) return null;
+  const r = pushOut(o, o.x, o.y, obs, null);
+  if (r.ok) { o.x = Math.round(r.x * 16) / 16; o.y = Math.round(r.y * 16) / 16; }
+  return r.ok ? 'moved' : 'stuck';
+}
+
 // Loose floor items stop at the baseboard, the rest go to the wall face.
 export function wallStop(p, o) { const T = trimSpec(p); return !o.track && (o.z || 0) < T.bh ? T.bt : 0; }
 

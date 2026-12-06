@@ -203,12 +203,13 @@ export function drawElev(app, s, pal) {
     const o = so.item, isSel = sel === so.ref;
     const col = m.resolveColor(p, o.color, '#7e95ad');
     const z0 = o.z || 0;
+    const rr = Math.min(1.25, Math.min(o.w, o.h, o.d) * 0.12);
     h += `<g data-ref="${so.ref}">`;
     if (o.wire) h += rect(x0, z0, x1, z0 + o.h, `fill="transparent" stroke="${isSel ? pal.sel : col}" stroke-width="${2 * k}" stroke-dasharray="${5 * k} ${3 * k}"`);
     else {
       const topH = o.top ? o.top.t || 1.5 : 0;
-      h += rect(x0, z0, x1, z0 + o.h - topH, `fill="${col}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : pal.ink}" stroke-opacity="${isSel ? 1 : 0.5}" stroke-width="${(isSel ? 2.6 : 1) * k}"`);
-      if (o.top) h += rect(x0 - 0.75, z0 + o.h - topH, x1 + 0.75, z0 + o.h, `fill="${m.resolveColor(p, o.top.color, col)}"`);
+      h += rect(x0, z0, x1, z0 + o.h - topH, `rx="${rr}" fill="${col}" fill-opacity="${o.opacity ?? 1}" stroke="${isSel ? pal.sel : pal.ink}" stroke-opacity="${isSel ? 1 : 0.5}" stroke-width="${(isSel ? 2.6 : 1) * k}"`);
+      if (o.top) h += rect(x0 - 0.75, z0 + o.h - topH, x1 + 0.75, z0 + o.h, `rx="${Math.min(rr, topH / 2)}" fill="${m.resolveColor(p, o.top.color, col)}"`);
     }
     if (o.label !== false || isSel) h += `<text x="${(x0 + x1) / 2}" y="${-(z0 + o.h / 2)}" font-size="${10.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.ink}" font-family="Barlow, system-ui" font-weight="600" paint-order="stroke" stroke="${pal.surface}" stroke-width="${2.5 * k}" pointer-events="none">${esc(o.name)}</text>`;
     h += '</g>';

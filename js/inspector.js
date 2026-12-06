@@ -396,7 +396,7 @@ export function bindInspector(app, el) {
       inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); if (ev.key === 'Escape') { inp.value = it.name; inp.blur(); } });
       inp.addEventListener('blur', done, { once: true });
     } else if (a === 'rot' || a === 'rotd') {
-      app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); });
+      app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); if (o.locked) throw new Error('This item is locked'); o.rot = a === 'rot' ? +t.dataset.v : (((o.rot || 0) + +t.dataset.v) % 360 + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); });
     } else if (a === 'ru-del') app.deleteRuler(ref);
     else if (a === 'calc-measure') app.measureCalc(ref);
     else if (a === 'ru-extend') app.extendRuler(ref);
@@ -447,7 +447,7 @@ export function bindInspector(app, el) {
     else if (a === 'room') app.commit('Room', (pp) => { m.getItem(pp, ref).room = t.value || null; m.syncObjDims(pp, m.getItem(pp, ref)); });
     else if (a === 'lockobj') app.commit(t.checked ? 'Lock item' : 'Unlock item', (pp) => { m.setLock(pp, ref, t.checked); });
     else if (a === 'note') app.commit('Note', (pp) => { m.getItem(pp, ref).note = t.value; });
-    else if (a === 'rotnum') { const v = parseFloat(t.value); if (isFinite(v)) app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); o.rot = ((v % 360) + 360) % 360; m.syncObjDims(pp, o); }); }
+    else if (a === 'rotnum') { const v = parseFloat(t.value); if (isFinite(v)) app.commit('Rotate', (pp) => { const o = m.getItem(pp, ref); o.rot = ((v % 360) + 360) % 360; m.syncObjDims(pp, o); app.settle(pp, o); }); }
     else if (a === 'track') {
       if (t.checked) app.commit('Make built-in', (pp) => m.makeTracked(pp, m.getItem(pp, ref)));
       else app.commit('Not built-in', (pp) => { const o = m.getItem(pp, ref); o.track = false; });
