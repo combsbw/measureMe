@@ -280,8 +280,7 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; }
 .calc-total b { font: 700 44px/1 var(--display); letter-spacing: .01em; }
 .basis { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; border: 1px solid currentColor; }
 .basis.verified { color: var(--ok); }
-.basis.estimate { color: var(--need); }
-.basis.sketch { color: var(--muted); border-style: dashed; }
+.basis.estimate, .basis.sketch { color: var(--need); border-style: dashed; }
 .callout { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--need) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--need) 45%, var(--line)); font-size: 14px; }
 .callout.ok { background: color-mix(in srgb, var(--ok) 9%, var(--surface)); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
 .callout.muted { background: var(--surface2); border-color: var(--line); }
@@ -295,3 +294,6 @@ input[type="range"] { width: 100%; accent-color: var(--ink); min-height: 32px; }
 .leg b { font: 600 17px var(--display); text-align: right; }
 .mrow.need .dot { background: var(--need); border-color: var(--need); }
 .mrow.need .v { color: var(--need); }
+
+.calc-total.unv b, .leg b.unv { font-style: italic; }
+.calc-total.unv b { text-decoration: underline dashed color-mix(in srgb, var(--ink) 45%, transparent); text-underline-offset: 6px; text-decoration-thickness: 2px; }

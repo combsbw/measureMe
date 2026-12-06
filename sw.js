@@ -1,6 +1,6 @@
 // measureMe service worker: precache the app so it runs offline.
 // Bump VERSION whenever app files change (tools/bump-sw.mjs does it for you).
-const VERSION = 'mm-v1.2.0-1';
+const VERSION = 'mm-v1.2.0-2';
 const CORE = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/model.js', 'js/measure.js', 'js/store.js', 'js/panzoom.js', 'js/plan.js', 'js/elev.js',

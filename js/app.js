@@ -199,7 +199,7 @@ app.openDim = (ref, key, opts = {}) => {
       if (calc) {
         const A = analyzeRuler(app.p, m.getItem(app.p, calc));
         if (next && A.needs[0]) { app.openDim(A.needs[0].ref, A.needs[0].key, { calc }); return; }
-        app.toast(A.basis === 'verified' ? 'Calculation verified: ' + fmtFtIn(A.total) : `Saved ${fmtFtIn(v)} · ${A.needs.length} more needed`);
+        app.toast(A.basis === 'verified' ? 'Calculation verified: ' + fmtFtIn(A.total) : `Saved ${fmtFtIn(v)} · now ≈ ${fmtFtIn(A.total)}, ${A.needs.length} plan value${A.needs.length > 1 ? 's' : ''} still used`);
         return;
       }
       if (next) {

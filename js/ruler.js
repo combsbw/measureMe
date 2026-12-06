@@ -396,10 +396,11 @@ export function toolUp(app, ad, cancel) {
 
 /* ======================= SVG ======================= */
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-function tag(c, txt, k, col, ink) {
+// unv: the figure rests on at least one value that has not been measured (≈, italic, dashed edge)
+function tag(c, txt, k, col, ink, unv) {
   const w = (txt.length * 6.9 + 14) * k, hh = 19 * k;
-  return `<g pointer-events="none"><rect x="${c[0] - w / 2}" y="${c[1] - hh / 2}" width="${w}" height="${hh}" rx="${4 * k}" fill="${col}" stroke="#15201A" stroke-opacity="0.6" stroke-width="${1 * k}"/>` +
-    `<text x="${c[0]}" y="${c[1] + 0.6 * k}" font-size="${12.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${ink}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700">${esc(txt)}</text></g>`;
+  return `<g pointer-events="none"><rect x="${c[0] - w / 2}" y="${c[1] - hh / 2}" width="${w}" height="${hh}" rx="${4 * k}" fill="${col}" stroke="#15201A" stroke-opacity="${unv ? 0.85 : 0.6}" stroke-width="${(unv ? 1.3 : 1) * k}" ${unv ? `stroke-dasharray="${3.5 * k} ${2.5 * k}"` : ''}/>` +
+    `<text x="${c[0]}" y="${c[1] + 0.6 * k}" font-size="${12.5 * k}" text-anchor="middle" dominant-baseline="central" fill="${ink}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" ${unv ? 'font-style="italic"' : ''}>${esc(txt)}</text></g>`;
 }
 // pts: display points. o: {id, sel, name, draft, flags: Set of point indexes to flag, legState: ['ok'|'est'|'sketch']}
 export function rulerSvg(pts, k, pal, o = {}) {
@@ -430,13 +431,14 @@ export function rulerSvg(pts, k, pal, o = {}) {
     const w = (txt.length * 6.9 + 14) * k;
     const off = l.len < w + 12 * k ? 16 * k : 0;
     const c = [(l.a[0] + l.b[0]) / 2 + n[0] * off, (l.a[1] + l.b[1]) / 2 + n[1] * off];
-    const st = o.legState && o.legState[i];
-    h += tag(c, (st && st !== 'ok' ? '≈ ' : '') + txt, k, col, '#1B1A10');
+    // until the basis is known a figure counts as unverified
+    const unv = !o.draft && (!o.legState || o.legState[i] !== 'ok');
+    h += tag(c, (unv ? '≈ ' : '') + txt, k, col, '#1B1A10', unv);
   });
   if (legs.length > 1) {
     const last = pts[pts.length - 1];
-    const est = o.legState && o.legState.some((x) => x !== 'ok');
-    h += tag([last[0], last[1] - 28 * k], `${o.name ? o.name + ' · ' : ''}Total ${est ? '≈ ' : ''}${fmtDim(total)}`, k, o.sel ? pal.sel : '#15201A', o.sel ? '#1B1A10' : '#F2C230');
+    const unv = !o.draft && (!o.legState || o.legState.some((x) => x !== 'ok'));
+    h += tag([last[0], last[1] - 28 * k], `${o.name ? o.name + ' · ' : ''}Total ${unv ? '≈ ' : ''}${fmtDim(total)}`, k, o.sel ? pal.sel : '#15201A', o.sel ? '#1B1A10' : '#F2C230', unv);
   }
   if (o.flags) for (const i of o.flags) { const q = pts[i]; if (q) h += `<g pointer-events="none"><circle cx="${q[0]}" cy="${q[1]}" r="${12 * k}" fill="${pal.surface}" stroke="${pal.need || pal.warn}" stroke-width="${3 * k}" stroke-dasharray="${4 * k} ${3 * k}"/><text x="${q[0]}" y="${q[1] + 0.5 * k}" font-size="${15 * k}" text-anchor="middle" dominant-baseline="central" fill="${pal.need || pal.warn}" font-family="Barlow Condensed, sans-serif" font-weight="700">?</text></g>`; }
   if (o.sel && o.id) pts.forEach((q, i) => { h += `<circle data-handle="${i}" cx="${q[0]}" cy="${q[1]}" r="${11 * k}" fill="${pal.surface}" fill-opacity="0.9" stroke="${pal.sel}" stroke-width="${2.4 * k}"/>`; });
@@ -493,17 +495,36 @@ function depLabel(p, ref, key) {
 }
 // Either end works for these: the position comes from whichever corner is measured.
 const ALT = { fromA: 'fromB', fromB: 'fromA', fromStart: 'fromEnd', fromEnd: 'fromStart', back: 'front', front: 'back', left: 'right', right: 'left' };
-const cache = new Map();
+// Everything a ruler's result can depend on. A change elsewhere in the house keeps its analysis.
+function depsKey(p, r, cands) {
+  const items = [...new Set(cands.map((c) => c.ref))].map((ref) => {
+    const it = m.getItem(p, ref);
+    return it ? [ref, it.dims, it.anchor, it.edges && it.edges.map((e) => [e.dir, e.type]), it.wall, it.edge, it.x, it.y, it.w, it.d, it.h, it.z, it.rot, it.type, it.room] : [ref];
+  });
+  const obs = r.pts.flatMap((an) => [an.ob, an.ta && an.ta.ob, an.za && an.za.ob]).filter(Boolean)
+    .map((id) => { const o = p.objects.find((x) => x.id === id); return o ? [id, o.x, o.y, o.w, o.d, o.h, o.z, o.rot, o.room, o.track] : [id]; });
+  return JSON.stringify([r.view, r.ctx, r.pts, items, obs, p.house.dims]);
+}
+const cache = new Map(); // ruler id -> { key, res }
+// The result always uses the best value on hand for every dimension: the tape measurement where
+// there is one, the plan value where there is not. The analysis only says which of the two it used.
 export function analyzeRuler(p, r) {
-  const key = `${p.meta && p.meta.rev}|${JSON.stringify(r)}`;
-  if (cache.has(key)) return cache.get(key);
+  const cands = candidates(p, r);
+  const key = depsKey(p, r, cands);
+  const hit = cache.get(r.id);
+  if (hit && hit.key === key) return hit.res;
   const base = legLens(p, r);
   const deps = [];
-  for (const c of candidates(p, r)) {
-    const q = JSON.parse(JSON.stringify(p));
-    const rr = q.rulers.find((x) => x.id === r.id) || r;
+  // one working copy: nudge each value up an inch, then put the value and the items back exactly
+  const q = JSON.parse(JSON.stringify(p));
+  const objs = JSON.stringify(q.objects);
+  for (const c of cands) {
+    const d0 = m.getItem(q, c.ref).dims[c.key], v0 = d0.val, p0 = d0.plan;
     m.nudgeDim(q, c.ref, c.key, 1);
-    const L = legLens(q, rr);
+    const L = legLens(q, r);
+    q.objects = JSON.parse(objs);
+    const d1 = m.getItem(q, c.ref).dims[c.key];
+    d1.val = v0; d1.plan = p0;
     const legs = L.map((v, i) => Math.abs(v - base[i]) > 0.02);
     if (legs.some(Boolean)) {
       const it = m.getItem(p, c.ref), d = it.dims[c.key];
@@ -543,8 +564,35 @@ export function analyzeRuler(p, r) {
   const needs = deps.filter((d) => !d.measured).sort((a, b) => firstLeg(a) - firstLeg(b));
   const legState = base.map((_, i) => (legLoose[i] ? 'sketch' : needs.some((d) => d.legs[i]) ? 'est' : 'ok'));
   const basis = loose.size ? 'sketch' : needs.length ? 'estimate' : 'verified';
-  const res = { base, total: base.reduce((s, v) => s + v, 0), deps, needs, measured: deps.filter((d) => d.measured), loose: [...loose], planned, fails, legState, basis };
-  if (cache.size > 60) cache.clear();
-  cache.set(key, res);
+  const res = { base, total: base.reduce((s, v) => s + v, 0), deps, needs, measured: deps.filter((d) => d.measured), loose: [...loose], planned, fails, legState, basis, verified: basis === 'verified' };
+  if (cache.size > 200) cache.clear();
+  cache.set(r.id, { key, res });
   return res;
+}
+
+// For drawing every ruler: the analysis if it is current, else the last one (or null) while a
+// fresh one runs in the background, a few at a time, and redraws when a figure's status changes.
+const pending = new Set();
+let timer = null;
+export function rulerBasis(app, r) {
+  const hit = cache.get(r.id);
+  if (hit && hit.key === depsKey(app.p, r, candidates(app.p, r))) return hit.res;
+  pending.add(r.id);
+  if (!timer) timer = setTimeout(() => runPending(app), 30);
+  return hit ? hit.res : null;
+}
+function runPending(app) {
+  timer = null;
+  let changed = false;
+  const t0 = Date.now();
+  for (const id of [...pending]) {
+    pending.delete(id);
+    const r = (app.p.rulers || []).find((x) => x.id === id);
+    if (!r) continue;
+    const before = cache.get(id);
+    const res = analyzeRuler(app.p, r);
+    if (!before || JSON.stringify([before.res.legState, before.res.basis]) !== JSON.stringify([res.legState, res.basis])) changed = true;
+    if (Date.now() - t0 > 40 && pending.size) { timer = setTimeout(() => runPending(app), 0); break; }
+  }
+  if (changed) app.render();
 }

@@ -329,4 +329,32 @@ t('a reshaped room does not drag items the update placed', () => {
   assert.equal(isl.x, 300); assert.equal(isl.y, 100);
 });
 
+t('calculations use tape values where there are some and plan values for the rest', () => {
+  const p = seed();
+  const r = { id: 'mx', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'D' }, { op: 'F7', s: 's', q: 'out' }, { op: 'F7', s: 'e', q: 'out' }] };
+  p.rulers.push(r);
+  let A = analyzeRuler(p, r);
+  assert.equal(A.basis, 'estimate'); assert.equal(A.total, 398.5 + 36);
+  // measured from the other corner: the near edge comes from 912 - fromB - width
+  m.setMeasure(p, 'op:F7', 'fromB', 476); m.setMeasure(p, 'op:F7', 'width', 36.5);
+  A = analyzeRuler(p, r);
+  assert.equal(A.base[0], 912 - 476 - 36.5); assert.equal(A.base[1], 36.5);
+  assert.deepEqual(A.legState, ['est', 'ok']);
+  assert.deepEqual(A.needs.map((d) => d.ref + '|' + d.key), ['house|front']);
+  m.setMeasure(p, 'house', 'front', 911.75);
+  A = analyzeRuler(p, r);
+  assert.equal(A.basis, 'verified'); assert.equal(A.base[0], 911.75 - 476 - 36.5);
+});
+t('an unrelated measurement keeps a ruler\'s analysis, a related one refreshes it', () => {
+  const p = seed();
+  const r = { id: 'ck', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'D' }, { op: 'F7', s: 's', q: 'out' }] };
+  p.rulers.push(r);
+  const A1 = analyzeRuler(p, r);
+  m.setMeasure(p, 'op:B3', 'width', 96.25);
+  assert.equal(analyzeRuler(p, r), A1);
+  m.setMeasure(p, 'op:F7', 'fromA', 399);
+  const A2 = analyzeRuler(p, r);
+  assert.notEqual(A2, A1); assert.equal(A2.basis, 'verified'); assert.equal(A2.total, 399);
+});
+
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

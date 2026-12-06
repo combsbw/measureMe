@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/OrbitControls.js';
 import * as m from './model.js';
-import { rulerPts, elevFrame } from './ruler.js';
+import { rulerPts, elevFrame, rulerBasis } from './ruler.js';
 import { fmtDim } from './measure.js';
 
 const col = (hex) => new THREE.Color(hex);
@@ -347,6 +347,7 @@ export class View3D {
           }
         }
         let total = 0;
+        const RB = rulerBasis(app, r), unv = (i) => !RB || (i == null ? RB.basis !== 'verified' : RB.legState[i] !== 'ok');
         for (let i = 1; i < V.length; i++) {
           const A = V[i - 1], B = V[i], len = A.distanceTo(B);
           total += len;
@@ -357,14 +358,14 @@ export class View3D {
           rod.userData.ref = 'ru:' + r.id;
           G.add(rod); this.pick.push(rod);
           if (ui.labels && V.length > 2) {
-            const sp = textSprite(fmtDim(len), '#1B1A10', 'rgba(242,194,48,0.95)');
+            const sp = textSprite((unv(i - 1) ? '≈ ' : '') + fmtDim(len), '#1B1A10', 'rgba(242,194,48,0.95)');
             sp.position.copy(A).add(B).multiplyScalar(0.5); sp.position.y += 5;
             G.add(sp);
           }
         }
         for (const q of V) { const cap = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: col('#15201A') })); cap.position.copy(q); G.add(cap); }
         if (ui.labels && V.length >= 2) {
-          const sp = textSprite((r.name ? r.name + ' · ' : '') + (V.length > 2 ? 'Total ' : '') + fmtDim(total), V.length > 2 ? '#F2C230' : '#1B1A10', V.length > 2 ? 'rgba(21,32,26,0.92)' : 'rgba(242,194,48,0.95)');
+          const sp = textSprite((r.name ? r.name + ' · ' : '') + (V.length > 2 ? 'Total ' : '') + (unv() ? '≈ ' : '') + fmtDim(total), V.length > 2 ? '#F2C230' : '#1B1A10', V.length > 2 ? 'rgba(21,32,26,0.92)' : 'rgba(242,194,48,0.95)');
           if (V.length > 2) { sp.position.copy(V[V.length - 1]); sp.position.y += 12; } else { sp.position.copy(V[0]).add(V[1]).multiplyScalar(0.5); sp.position.y += 5; }
           G.add(sp);
         }

@@ -109,9 +109,9 @@ These are **not in the starting data** at the owner's request. Add them with an 
 - `hidden` hides one ruler. `settings.showRulers` hides or shows them all.
 
 **Calculations.** For every ruler or span the app works out which measurements its result depends on by nudging each related wall, window, door, room wall and built-in dimension and watching the result. It reports:
-- **Verified**: every one of those measurements has been taped.
-- **Estimate**: some still use plan values. They are listed, highlighted in amber on the drawing, and "Measure all" walks through them.
-- **Sketch**: a point is loose (not tied to anything real), or an elevation leg runs along an axis that is not tied.
+The figure is always worked out, from the tape measurement of each value where there is one and its plan value where there is not (an opening measured from either corner counts). Every ruler and span, on every view, then shows its status:
+- **Verified**: every value it uses has been taped. Plain figure.
+- **Unverified**: at least one value is still a plan value, or a point is loose (not tied to anything real, or an elevation leg runs along an axis that is not tied). Figures show ≈ in italics with a dashed edge, per leg and for the total. The unverified values are listed, outlined in amber on the drawing, and "Measure them" walks through them.
 A design update should tie points to real things (corners, openings, room walls, items) so they can be verified.
 
 ### finishes (paint and material library)

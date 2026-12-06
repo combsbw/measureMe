@@ -109,10 +109,10 @@ export async function openRulers(app) {
       <button class="btn" data-span>New span</button>
       <button class="btn" data-all>${shown ? 'Hide all' : 'Show all'}</button>
       ${list.length ? '<button class="btn danger" data-clear>Delete all</button>' : ''}</div>
-    <p class="note" style="margin:0 0 8px">Rulers measure on the plan in any direction, or heights and diagonals on an elevation. Spans add up several legs. Points snap to walls, corners, windows, doors and items, and follow them as they move. Each one shows whether it rests on taped measurements.</p>
+    <p class="note" style="margin:0 0 8px">Rulers measure on the plan in any direction, or heights and diagonals on an elevation. Spans add up several legs. Points snap to walls, corners, windows, doors and items, and follow them as they move. Each one is worked out from your tape measurements where you have them and plan values for the rest, and shows ≈ until every value it uses is taped.</p>
     ${list.length ? list.map((r) => {
       const E = rulerEnds(app, r), A = analyzeRuler(p, r);
-      const BL = { verified: 'verified', estimate: `estimate · ${A.needs.length} to measure`, sketch: 'sketch · loose point' }[A.basis];
+      const BL = { verified: 'verified', estimate: `unverified · uses ${A.needs.length} plan value${A.needs.length > 1 ? 's' : ''}`, sketch: 'unverified · loose point' }[A.basis];
       return `<div class="list-item" style="grid-template-columns:1fr auto auto"><button data-open="${r.id}" style="all:unset;cursor:pointer;display:block">${esc(r.name || (r.pts.length > 2 ? 'Span' : 'Ruler'))} · <b style="font-family:var(--display)">${A.basis === 'verified' ? '' : '≈ '}${fmtFtIn(E.len)}</b><small>${esc(rulerWhere(p, r))} · ${BL}${r.hidden ? ' · hidden' : ''}</small></button>
         <span class="switch" title="Show"><input type="checkbox" data-show="${r.id}" ${r.hidden ? '' : 'checked'} aria-label="Show ${esc(r.name || 'ruler')}"><i></i></span>
         <button class="icon-btn" data-del="${r.id}" aria-label="Delete ruler">${XI}</button></div>`;
@@ -293,6 +293,9 @@ async function svgToPng(svg, W, H) {
 }
 export async function exportPNG(app) {
   try {
+    // settle every ruler's verified / unverified status before drawing the picture
+    const { analyzeRuler } = await import('./ruler.js');
+    for (const r of app.p.rulers || []) analyzeRuler(app.p, r);
     if (app.view === '3d' && app.view3d) { await saveBlob(await app.view3d.png(), `measureMe-3d-${stamp()}.png`); return; }
     const pal = palette(true);
     let bb, inner;

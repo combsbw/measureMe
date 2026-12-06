@@ -4,7 +4,7 @@ import * as m from './model.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { palette, dimChain, dimState } from './plan.js';
-import { elevFrame, sameCtx, rulerSvg, snapMarker, snapElev, rulerPts, draftSvg, toolDown, toolMove, toolUp } from './ruler.js';
+import { elevFrame, sameCtx, rulerSvg, snapMarker, snapElev, rulerPts, draftSvg, toolDown, toolMove, toolUp, rulerBasis } from './ruler.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const FLIP = { back: true, right: true, front: false, left: false };
@@ -295,8 +295,9 @@ function elevRulers(app, k, pal) {
     const pts = rulerPts(app.scene, r).map((q) => [F.X(q[0]), -q[1]]);
     const ed = app.rulerEdit && app.rulerEdit.id === r.id ? app.rulerEdit : null;
     if (ed && ed.res) pts[ed.i] = [ed.res.pt[0], -ed.res.pt[1]];
-    const A = isSel && app.calc && app.calc.id === r.id ? app.calc : null;
-    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: A && A.loose });
+    // every ruler shows which figures rest on unmeasured (plan) values
+    const A = isSel && app.calc && app.calc.id === r.id ? app.calc : rulerBasis(app, r);
+    h += rulerSvg(pts, k, pal, { id: r.id, sel: isSel, name: r.name, legState: A && A.legState, flags: isSel && A ? A.loose : null });
     if (ed && ed.res) h += snapMarker([ed.res.pt[0], -ed.res.pt[1]], ed.res.lbl, k, pal);
   }
   if (app.view === 'elev') h += draftSvg(app, { view: 'elev', ctx: () => ctx, toDisp: (q) => [q[0], -q[1]] }, k, pal);

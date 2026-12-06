@@ -114,18 +114,19 @@ function roomExtras(app, ref, r) {
 }
 
 const LINK = '<svg class="ic" viewBox="0 0 24 24" style="width:15px;height:15px;vertical-align:-3px"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>';
+// The figure is always worked out: tape measurements where you have them, plan values for the rest.
 const BASIS = {
   verified: ['Verified', 'Every measurement this depends on has been taped.'],
-  estimate: ['Estimate', 'Uses plan values for some of the measurements it depends on.'],
-  sketch: ['Sketch', 'One or more points are not tied to anything real, so this cannot be checked.'],
+  estimate: ['Unverified', 'Worked out from your tape measurements where you have them and plan values for the rest.'],
+  sketch: ['Unverified', 'Worked out from your tape measurements where you have them and plan values for the rest. A point is loose, so part of it is drawn by eye.'],
 };
 const legNums = (legs) => legs.map((on, i) => (on ? i + 1 : 0)).filter(Boolean);
 function needRow(app, n, nLegs) {
   const ln = legNums(n.legs);
   const sub = [n.alt ? `or ${n.alt}` : '', nLegs > 1 ? `leg${ln.length > 1 ? 's' : ''} ${ln.join(', ')}` : ''].filter(Boolean).join(' · ');
   return `<button class="mrow need" data-need="${esc(n.ref)}|${n.key}"><span class="dot"></span>
-    <span class="lbl">${esc(n.name)} · ${esc(n.label)}<small>${esc(sub || 'Needed for a verified result')}</small></span>
-    <span class="v">≈ ${fmtFtIn(n.plan)}<small>plan</small></span>${CHEV}</button>`;
+    <span class="lbl">${esc(n.name)} · ${esc(n.label)}<small>${esc(sub || 'Measure it to verify')}</small></span>
+    <span class="v">≈ ${fmtFtIn(n.plan)}<small>plan, used</small></span>${CHEV}</button>`;
 }
 function rulerSection(app, ref, r) {
   const E = rulerEnds(app, r);
@@ -133,28 +134,29 @@ function rulerSection(app, ref, r) {
   const plan = r.view === 'plan';
   const nLegs = E.legs.length;
   const [bl, bt] = BASIS[A.basis];
-  let h = `<div class="sec"><div class="calc-total"><b>${A.basis === 'verified' ? '' : '≈ '}${fmtFtIn(E.total)}</b><span class="basis ${A.basis}">${bl}</span></div>
+  const unv = A.basis !== 'verified';
+  let h = `<div class="sec"><div class="calc-total${unv ? ' unv' : ''}"><b>${unv ? '≈ ' : ''}${fmtFtIn(E.total)}</b><span class="basis ${A.basis}">${bl}</span></div>
     <p class="note">${fmtIn(E.total)} · ${nLegs > 1 ? `${nLegs} legs added up` : plan ? 'straight line on the plan' : 'on ' + esc(rulerWhere(app.p, r))}${nLegs > 1 ? ` · ${fmtFtIn(E.straight)} start to end in a straight line` : ''}</p>`;
   // what is still needed, in plain words
   if (A.basis === 'verified') {
     h += `<div class="callout ok"><p>${bt}${A.planned.length ? ` It uses the planned spot of ${esc(A.planned.join(', '))}.` : ''}</p></div>`;
   } else {
-    h += '<div class="callout">';
-    if (A.loose.length) h += `<p><b>Point${A.loose.length > 1 ? 's' : ''} ${A.loose.map((i) => i + 1).join(', ')}</b> ${A.loose.length > 1 ? 'are' : 'is'} loose, marked <b>?</b> on the drawing. Drag ${A.loose.length > 1 ? 'them' : 'it'} onto a corner, wall, window, door or item so the result follows real measurements.</p>`;
-    if (A.needs.length) h += `<p><b>${A.needs.length} measurement${A.needs.length > 1 ? 's' : ''}</b> still on plan values. ${A.needs.length > 1 ? 'They are' : 'It is'} highlighted in amber on the drawing. Measure ${A.needs.length > 1 ? 'them' : 'it'} for a verified number.</p>
-      <div class="row-btns"><button class="btn small accent" data-a="calc-measure">Measure ${A.needs.length > 1 ? 'all ' + A.needs.length : 'it'}</button></div>`;
-    else if (!A.loose.length) h += `<p>${bt}</p>`;
+    const nm = A.measured.length, nu = A.needs.length;
+    h += '<div class="callout muted">';
+    h += `<p>${bt}${nu ? ` It uses <b>${nu} unverified</b> measurement${nu > 1 ? 's' : ''}${nm ? ` and ${nm} taped` : ''}. Figures that rest on them show <b>≈</b> with a dashed edge, and the measurements are outlined in amber on the drawing. The figure updates as you measure.` : ''}</p>`;
+    if (A.loose.length) h += `<p>Point${A.loose.length > 1 ? 's' : ''} ${A.loose.map((i) => i + 1).join(', ')} ${A.loose.length > 1 ? 'are' : 'is'} loose (marked <b>?</b>). Drag ${A.loose.length > 1 ? 'them' : 'it'} onto a corner, wall, window, door or item to tie ${A.loose.length > 1 ? 'them' : 'it'} to measurements.</p>`;
+    if (nu) h += `<div class="row-btns"><button class="btn small" data-a="calc-measure">Measure ${nu > 1 ? 'them' : 'it'}</button></div>`;
     h += '</div>';
   }
   if (A.fails.length) h += `<div class="callout"><p><b>Check out of tolerance</b> on something this depends on:</p>${A.fails.map((f) => `<p>${esc(f.label)} · ${fmtSigned(f.diff)}</p>`).join('')}</div>`;
   h += '</div>';
-  if (A.needs.length) h += `<div class="sec"><h3>Measure these<span>${A.needs.length}</span></h3>${A.needs.map((n) => needRow(app, n, nLegs)).join('')}</div>`;
+  if (A.needs.length) h += `<div class="sec"><h3>Unverified values used<span>${A.needs.length}</span></h3>${A.needs.map((n) => needRow(app, n, nLegs)).join('')}</div>`;
   // legs
   if (nLegs > 1) {
     h += `<div class="sec"><h3>Legs<span>${fmtFtIn(E.total)}</span></h3>` + E.legs.map((l, i) => {
       const st = A.legState[i] || 'ok';
       const from = describeAnchor(app.p, r.pts[i]), to = describeAnchor(app.p, r.pts[i + 1]);
-      return `<div class="leg ${st}"><i>${i + 1}</i><span>${esc(from)} → ${esc(to)}<small>${st === 'ok' ? 'Verified' : st === 'est' ? 'Uses plan values' : 'Loose point'}</small></span><b>${st === 'ok' ? '' : '≈ '}${fmtFtIn(l.len)}</b></div>`;
+      return `<div class="leg ${st}"><i>${i + 1}</i><span>${esc(from)} → ${esc(to)}<small>${st === 'ok' ? 'Verified' : st === 'est' ? 'Unverified: uses plan values' : 'Unverified: loose point'}</small></span><b${st === 'ok' ? '' : ' class="unv"'}>${st === 'ok' ? '' : '≈ '}${fmtFtIn(l.len)}</b></div>`;
     }).join('') + '</div>';
   } else {
     const comp = plan
