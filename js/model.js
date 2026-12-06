@@ -41,6 +41,7 @@ export function getItem(p, ref) {
   if (t === 'rm') return p.rooms.find((o) => o.id === id) || null;
   if (t === 'ob') return p.objects.find((o) => o.id === id) || null;
   if (t === 'ru') return (p.rulers || []).find((o) => o.id === id) || null;
+  if (t === 'li') return (p.lists || []).find((o) => o.id === id) || null;
   if (t === 'ft') {
     for (const r of p.rooms) { const f = (r.features || []).find((x) => x.id === id); if (f) return f; }
   }
@@ -379,7 +380,7 @@ export function checks(p, ref) {
 /* ---------------- migration ---------------- */
 // Bring a saved project up to date with the current data model.
 export function migrate(p) {
-  for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'appliedUpdates']) p[k] = p[k] || [];
+  for (const k of ['openings', 'structures', 'rooms', 'objects', 'finishes', 'rulers', 'lists', 'appliedUpdates']) p[k] = p[k] || [];
   p.settings = p.settings || {};
   if (p.settings.showRulers == null) p.settings.showRulers = true;
   const d = p.house && p.house.dims;

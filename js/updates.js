@@ -1,9 +1,10 @@
 // Design update packages: small JSON change sets that add or adjust plan data
 // without ever overwriting what was measured on site. Pure module (runs in Node).
 import { getItem, featureRoom, newObject, makeTracked, syncObjDims, setSurface, touch, dim, isMeasured, followRooms } from './model.js';
+import { insertItem, removeItem, touchItem, ensureLists, spaces } from './listmodel.js';
 
 export const UPDATE_SCHEMA = 'measureme-update/1';
-const COLLECTIONS = ['objects', 'openings', 'structures', 'rooms', 'finishes', 'rulers'];
+const COLLECTIONS = ['objects', 'openings', 'structures', 'rooms', 'finishes', 'rulers', 'lists'];
 const OPS = ['add', 'addFeature', 'update', 'setPlan', 'measure', 'remove', 'assign', 'setFinish', 'note'];
 const PROTECTED = new Set(['id', 'kind', 'dims', 'locked', 'lockedAt']);
 
@@ -13,12 +14,17 @@ export function validateUpdate(u) {
   if (u.schema !== UPDATE_SCHEMA) errs.push(`schema must be "${UPDATE_SCHEMA}"`);
   if (!u.id || typeof u.id !== 'string') errs.push('id is required');
   if (!Array.isArray(u.ops) || !u.ops.length) errs.push('ops must be a non-empty array');
+  if (u.media != null) {
+    if (typeof u.media !== 'object' || Array.isArray(u.media)) errs.push('media must be an object of { id: { data: "data:image/..." } }');
+    else for (const [id, r] of Object.entries(u.media)) if (!r || typeof r.data !== 'string' || !/^data:image\//.test(r.data)) errs.push(`media.${id}: data must be a data:image/... URL`);
+  }
   (u.ops || []).forEach((o, i) => {
     const at = `ops[${i}]`;
     if (!OPS.includes(o.op)) { errs.push(`${at}: unknown op "${o.op}"`); return; }
     if (o.op === 'add') {
       if (!COLLECTIONS.includes(o.collection)) errs.push(`${at}: collection must be one of ${COLLECTIONS.join(', ')}`);
-      if (!o.item || !o.item.id) errs.push(`${at}: item.id is required`);
+      if (o.collection === 'lists') { if (!o.item || !(o.item.text || (o.item.links || []).length || (o.item.images || []).length)) errs.push(`${at}: a list item needs text, a link or an image`); }
+      else if (!o.item || !o.item.id) errs.push(`${at}: item.id is required`);
     }
     if (o.op === 'addFeature' && (!o.room || !o.item || !o.item.id)) errs.push(`${at}: room and item.id are required`);
     if (['update', 'setPlan', 'measure', 'remove', 'assign'].includes(o.op) && !o.ref) errs.push(`${at}: ref is required`);
@@ -54,10 +60,21 @@ export function applyUpdate(p, u) {
   const ok = (m) => applied.push(m), skip = (m) => skipped.push(m);
   p.appliedUpdates = p.appliedUpdates || [];
   p.rulers = p.rulers || [];
+  ensureLists(p);
   const placed = new Set(), reshaped = new Set();
   followRooms(p, () => {
     for (const o of u.ops) {
       try {
+        if (o.op === 'add' && o.collection === 'lists') {
+          // list lines: { id?, space, parent?, after?, text, tag, qty, cost, links, images, ref, done }
+          if (o.item.id && getItem(p, 'li:' + o.item.id)) { skip(`List item ${o.item.id} already exists`); continue; }
+          if (o.item.parent && !getItem(p, 'li:' + o.item.parent)) { skip(`No list item ${o.item.parent} to nest under`); continue; }
+          const known = new Set(spaces(p).map((x) => x.id));
+          const space = known.has(o.item.space) ? o.item.space : 'house';
+          const it = insertItem(p, o.item, { parent: o.item.parent || null, space, after: o.item.after || null });
+          ok(`Added to list: ${it.text.slice(0, 60)}${o.item.space && space !== o.item.space ? ` (no space ${o.item.space}, put in Whole house)` : ''}`);
+          continue;
+        }
         if (o.op === 'add') {
           const list = p[o.collection];
           const i = list.findIndex((x) => x.id === o.item.id);
@@ -121,7 +138,8 @@ export function applyUpdate(p, u) {
             if (it.kind === 'room' && (k === 'anchor' || k === 'edges')) reshaped.add(it.id);
           }
           if (it.kind === 'object') syncObjDims(p, it);
-          ok(`Updated ${it.name || it.id}`);
+          if (o.ref.startsWith('li:')) touchItem(it);
+          ok(`Updated ${it.name || it.text || it.id}`);
         } else if (o.op === 'setPlan') {
           const it = getItem(p, o.ref);
           if (!it || !it.dims) { skip(`No item ${o.ref}`); continue; }
@@ -141,6 +159,7 @@ export function applyUpdate(p, u) {
           const it = getItem(p, o.ref);
           if (!it) { skip(`No item ${o.ref}`); continue; }
           if (it.locked || (hasMeasure(it) && !o.force)) { skip(`${it.name || it.id} has measurements or is locked`); continue; }
+          if (o.ref.startsWith('li:')) { removeItem(p, it.id); ok(`Removed list item ${it.text.slice(0, 40)}`); continue; }
           if (it.kind === 'feature') { const r = featureRoom(p, it.id); r.features = r.features.filter((f) => f !== it); }
           else if (it.kind === 'house') { skip('The house cannot be removed'); continue; }
           else { const col = { opening: 'openings', structure: 'structures', room: 'rooms', object: 'objects', ruler: 'rulers' }[it.kind]; p[col] = p[col].filter((x) => x !== it); }

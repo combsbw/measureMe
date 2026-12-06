@@ -7,11 +7,14 @@ import { openColorPicker, openFinishEditor } from './color.js';
 import { applyUpdate, validateUpdate, UPDATE_SCHEMA } from './updates.js';
 import { drawPlan, palette } from './plan.js';
 import { drawElev } from './elev.js';
+import { exportMedia, importMedia } from './media.js';
+import { mediaIds, LISTS_SCHEMA } from './listmodel.js';
+import { mergeListsData } from './lists.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 
 function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -41,11 +44,12 @@ export function openMenu(app) {
     ['verify', 'All measurements', `${t.done} of ${t.dims} measured · ${t.locked} of ${t.items} items locked`],
     ['finishes', 'Finishes and colors', `${app.p.finishes.length} in the library`],
     ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
+    ['lists', 'Lists and notes', `${(app.p.lists || []).filter((x) => !x.done).length} open · by room, with photos and links`],
     ['add', 'Add an item', 'Furniture, cabinets, appliances, coverings'],
     ['rulers', 'Rulers and spans', `${(app.p.rulers || []).length} saved · ${app.p.settings.showRulers === false ? 'hidden' : 'shown'} on drawings`],
     ['png', 'Export picture (PNG)', 'The current plan, elevation or 3D view'],
-    ['json', 'Export data file', 'Back up or move to another device'],
-    ['import', 'Import data or design update', 'A .json file from measureMe'],
+    ['json', 'Export data file', 'Everything, with list photos. Back up or move to another device'],
+    ['import', 'Import a file', 'A measureMe data file, lists file or design update'],
     ['updates', 'Design updates', 'Changes pushed to the project repo'],
     ['snaps', 'Snapshots', 'Restore an earlier version'],
     ['settings', 'Settings', 'Tolerance, snapping, theme'],
@@ -58,7 +62,7 @@ export function openMenu(app) {
     w.remove();
     ({
       next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
-      add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
+      lists: () => app.openLists(), add: () => openAddItem(app), rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app),
       updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
     })[b.dataset.k]();
   });
@@ -278,7 +282,9 @@ const stamp = () => new Date().toISOString().slice(0, 10);
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 export async function exportJSON(app) {
-  const data = Object.assign({}, app.p, { _photos: app.photos, _exported: new Date().toISOString(), _app: APP_VERSION });
+  // list photos travel with the file as data URLs, keyed by the ids the list lines use
+  const _media = await exportMedia([...mediaIds(app.p.lists)]);
+  const data = Object.assign({}, app.p, { _photos: app.photos, _media, _exported: new Date().toISOString(), _app: APP_VERSION });
   await saveBlob(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `measureMe-${slug(app.p.name)}-${stamp()}.json`);
 }
 const EXPORT_CSS = (pal) => `.dimlab rect{fill:${pal.surface};stroke:${pal.line}}.dimlab text{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:600;fill:${pal.ink};text-anchor:middle;dominant-baseline:central}
@@ -339,16 +345,35 @@ export function importFile(app) {
     let data;
     try { data = JSON.parse(await f.text()); } catch (e) { app.toast('That file is not valid JSON'); return; }
     if (data.schema === UPDATE_SCHEMA) { reviewUpdate(app, data); return; }
+    if (data.schema === LISTS_SCHEMA) { await mergeListsData(data); return; }
     if (data.schema !== m.SCHEMA) { app.toast('That is not a measureMe file'); return; }
-    if (!(await confirmModal('Replace the project with this file?', `${data.name || 'Project'}, saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'unknown date'}. A snapshot of the current project is saved first.`, 'Replace'))) return;
+    const when = `${data.name || 'Project'}, saved ${data.meta && data.meta.updated ? new Date(data.meta.updated).toLocaleString() : 'unknown date'}.`;
+    const nLists = Array.isArray(data.lists) ? data.lists.length : 0;
+    const how = nLists ? await chooseImport(when, nLists) : ((await confirmModal('Replace the project with this file?', when + ' A snapshot of the current project is saved first.', 'Replace')) ? 'replace' : null);
+    if (!how) return;
+    if (how === 'merge') { await mergeListsData(data); return; }
     await snapshot(app.p, 'Before import');
-    const photos = data._photos; delete data._photos; delete data._exported; delete data._app;
+    await importMedia(data._media);
+    const photos = data._photos; delete data._photos; delete data._media; delete data._exported; delete data._app;
     m.migrate(data);
     if (Array.isArray(photos)) { app.photos = photos; await kvSet('photos', photos); }
     app.replaceProject(data, 'Import');
     app.toast('Imported');
   };
   inp.click();
+}
+
+function chooseImport(when, nLists) {
+  return new Promise((res) => {
+    const w = sheet('Import this file?', esc(when), `
+      <button class="list-item" data-how="merge"><span></span><span>Add its lists to mine<small>${nLists} line${nLists > 1 ? 's' : ''} with their photos and links. Your plan and measurements stay as they are. Lines you both have keep the newest edit.</small></span>${CHEV}</button>
+      <button class="list-item" data-how="replace"><span></span><span>Replace everything<small>The plan, measurements, lists and photos all come from the file. A snapshot of your current project is saved first.</small></span>${CHEV}</button>
+      <div class="row-btns" style="margin-top:10px"><button class="btn" data-x>Cancel</button></div>`);
+    w.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-how]');
+      if (b) { w.remove(); res(b.dataset.how); } else if (e.target === w || e.target.closest('[data-x]')) res(null);
+    });
+  });
 }
 
 /* ---------- design updates ---------- */
@@ -376,12 +401,13 @@ export async function checkUpdates(app, silent) {
 }
 // Plain-language outline of an update: what it touches, grouped.
 function outlineUpdate(p, ops) {
-  const G = { op: new Set(), rm: new Set(), ft: new Set(), ob: new Set(), st: new Set() };
-  const added = [], fins = [];
+  const G = { op: new Set(), rm: new Set(), ft: new Set(), ob: new Set(), st: new Set(), li: new Set() };
+  const added = [], fins = [], lines = [];
   let house = false, notes = 0;
   for (const o of ops) {
     if (o.op === 'add' && o.collection === 'objects') added.push(o.item.name || o.item.id);
     else if (o.op === 'add' && o.collection === 'finishes') fins.push(o.item.name || o.item.id);
+    else if (o.op === 'add' && o.collection === 'lists') lines.push(o.item.text || 'List line');
     else if (o.op === 'add') { const k = { rooms: 'rm', openings: 'op', structures: 'st', rulers: null }[o.collection]; if (k) G[k].add(k + ':' + o.item.id); else added.push(o.item.name || 'Ruler'); }
     else if (o.op === 'addFeature') G.ft.add('ft:' + o.item.id);
     else if (o.op === 'setFinish') fins.push((o.set && o.set.name) || o.id);
@@ -398,6 +424,8 @@ function outlineUpdate(p, ops) {
     line(added.length, 'item added', 'items added', added) +
     line(G.st.size, 'outdoor structure', 'outdoor structures', names(G.st)) +
     line(fins.length, 'finish', 'finishes', fins) +
+    line(lines.length, 'list line', 'list lines', lines.slice(0, 6).concat(lines.length > 6 ? [`and ${lines.length - 6} more`] : [])) +
+    line(G.li.size, 'list line changed', 'list lines changed', []) +
     (house ? line(1, 'house setting', '', ['footprint, trim or entry values']) : '') +
     line(notes, 'note', 'notes');
 }
@@ -411,6 +439,7 @@ export async function reviewUpdate(app, upd) {
   w.querySelector('[data-apply]').addEventListener('click', async () => {
     w.remove();
     await snapshot(app.p, 'Before ' + (upd.title || upd.id));
+    if (upd.media) await importMedia(upd.media);
     const copy = JSON.parse(JSON.stringify(app.p));
     let res;
     try { res = applyUpdate(copy, upd); } catch (e) { app.toast('Update failed: ' + e.message); return; }

@@ -32,7 +32,7 @@ Every measurable value is a dim:
 
 ## Refs
 
-Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<id>` (outdoor structure), `rm:<id>` (room), `ft:<id>` (interior door or opening on a room wall), `ob:<id>` (object).
+Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<id>` (outdoor structure), `rm:<id>` (room), `ft:<id>` (interior door or opening on a room wall), `ob:<id>` (object), `ru:<id>` (ruler), `li:<id>` (list line).
 
 ## Collections
 
@@ -121,6 +121,35 @@ A design update should tie points to real things (corners, openings, room walls,
 ```
 Any color field takes either `"#RRGGBB"` or `"f:<finishId>"`. A library finish updates everywhere it is used.
 
+### lists (check-off notes for the whole house and each room or space)
+
+Lines are stored flat. A line with a `parent` is a step under that line, to any depth. `order` sorts lines under the same parent (or at the top of the same space).
+
+```json
+{ "id": "n1", "space": "kit", "parent": null, "order": 1, "text": "Pantry shelves", "done": false, "doneAt": null,
+  "tag": "project", "qty": null, "cost": null, "images": ["m3k9..."],
+  "links": [{ "url": "https://www.ikea.com/...", "title": "Shelf" }], "ref": "ob:fx3", "collapsed": false,
+  "created": "2026-12-06T02:00:00Z", "updated": "2026-12-06T02:00:00Z" }
+```
+- `space`: `house` (whole house), a room id, or `outside`. A step always has its parent's space.
+- `tag`: `todo`, `buy`, `furniture`, `project`, `addition`, `mod`, `custom`, `idea`, or null. `qty` × `cost` (dollars each) adds up the to-buy total for a space.
+- `links`: web (`http`, `https`), `mailto:` and `tel:` only. A bare address such as `ikea.com/p/1` becomes `https://ikea.com/p/1`; anything else is dropped.
+- `ref`: optional item the line is about (`ob:`, `op:`, `ft:`, `rm:`, `st:`). It shows as a chip that selects the item.
+- `images`: ids in the device's photo store (see below). The project holds only the ids.
+- Checking a line checks its steps. `updated` decides which copy wins when lists from two devices are merged.
+
+### List photos and files that carry them
+
+List photos are kept in IndexedDB (store `media`), downsized once to 2048 px on the long edge (JPEG), with a 240 px thumbnail. Every file that can carry lines also carries the photos they use, as data URLs keyed by id:
+```json
+"_media": { "m3k9...": { "type": "image/jpeg", "name": "shelf.jpg", "w": 2048, "h": 1536, "at": "...", "data": "data:image/jpeg;base64,...", "thumb": "data:image/jpeg;base64,..." } }
+```
+- **Data file** (menu, Export data file): the whole project plus `_media` and `_photos` (reference photos). Importing one offers **Add its lists to mine** (merge, the plan is untouched) or **Replace everything**.
+- **Lists file** (Lists, ⋯, Export a lists file): `{ "schema": "measureme-lists/1", "project", "scope", "exported", "lists": [...], "_media": {...} }` for the whole house or one space. Importing one merges.
+- **Web page** (Lists, ⋯, Save as a web page): one HTML file with the photos embedded and the links live. For reading and printing; it is not imported.
+- Merging adds lines with new ids, takes an incoming copy of an existing line only when its `updated` is later, puts lines whose space is unknown in Whole house, and never deletes. Photos with ids already on the device are kept as they are.
+- Photos nothing refers to (not the project, a snapshot or the undo history) are cleaned up a few seconds after the app starts.
+
 ## Design updates
 
 An update is a JSON file in `updates/`, listed in `updates/index.json`. The app checks the list when it is online and offers each new update. The owner can also import an update file from the menu.
@@ -145,15 +174,17 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 
 | op | fields | does |
 |---|---|---|
-| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes` or `rulers`. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
+| `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes`, `rulers` or `lists`. A list line needs `text`, a link or an image; `id` is optional, `space` defaults to `house`, `parent` nests it under a line (in the update or already on the device), `after` places it after a sibling. A line whose id already exists is skipped. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
 | `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
-| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
+| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`). List lines take `li:<id>` (for example `set: { "done": true }`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
 | `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
 | `measure` | `ref`, `key`, `val`, `note?`, `force?` | Record a field measurement. Skipped if already measured unless `force`. Use only for numbers the owner measured. |
-| `remove` | `ref`, `force?` | Remove an item. Skipped if it has measurements or is locked unless `force`. |
+| `remove` | `ref`, `force?` | Remove an item (`li:<id>` removes a line with its steps). Skipped if it has measurements or is locked unless `force`. |
 | `assign` | `ref`, `surface`, `value`, `edge?` | Set a color: `"#RRGGBB"` or `"f:id"`. For a single room wall pass `edge`. |
 | `setFinish` | `id`, `set` | Add or edit a library finish. |
 | `note` | `text` | Add a note to the project. |
+
+An update can carry photos for list lines in a top-level `"media"` object, in the same shape as `_media` above. They are stored before the ops run, so a line's `images` can name them.
 
 Rules the app enforces: locked items are never changed, measured values are never overwritten (except `measure` with `force`), and a snapshot is saved before an update is applied. Items an update places, and rooms it reshapes, are not carried along by room anchors in the same update.
 
@@ -185,6 +216,18 @@ Paint the primary bedroom:
 ```json
 { "op": "setFinish", "id": "sw7029", "set": { "name": "Agreeable Gray", "brand": "Sherwin-Williams", "code": "SW 7029", "sheen": "Eggshell", "hex": "#D1CBC1", "type": "paint" } },
 { "op": "assign", "ref": "rm:pbr", "surface": "walls", "value": "f:sw7029" }
+```
+
+A kitchen project with steps, a link and a photo carried in the update:
+```json
+{ "schema": "measureme-update/1", "id": "2026-12-12-pantry", "title": "Pantry shelves plan",
+  "media": { "m-pantry-sketch": { "type": "image/jpeg", "name": "Sketch", "data": "data:image/jpeg;base64,..." } },
+  "ops": [
+    { "op": "add", "collection": "lists", "item": { "id": "n-pantry", "space": "kit", "text": "Pantry shelves", "tag": "project", "images": ["m-pantry-sketch"], "ref": "rm:hp" } },
+    { "op": "add", "collection": "lists", "item": { "parent": "n-pantry", "text": "Measure the alcove", "tag": "todo" } },
+    { "op": "add", "collection": "lists", "item": { "parent": "n-pantry", "text": "Shelf brackets", "tag": "buy", "qty": 8, "cost": 6.25,
+      "links": [{ "url": "https://www.homedepot.com/", "title": "Brackets" }] } }
+  ] }
 ```
 
 Room ids: `pb` primary bath, `tr` toilet room, `wic` walk-in wardrobe, `hp` hidden pantry, `kit` kitchen, `din` dining, `b3` bedroom 3, `b3w` bed 3 wardrobe, `coat` coat closet, `fau` furnace and water heater, `b2a` bath 2, `ut` utility, `pbr` primary bedroom, `liv` living room, `ent` entry, `hall` hall, `den` den, `b2c` bed 2 closet, `b2` bedroom 2, `b2b` half bath, `fam` family room.

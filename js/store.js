@@ -1,6 +1,6 @@
-// IndexedDB persistence: the live project, prefs, and rolling snapshots.
+// IndexedDB persistence: the live project, prefs, rolling snapshots, and images added to lists.
 const DB = 'measureme';
-const VER = 1;
+const VER = 2;
 let dbp = null;
 
 function open() {
@@ -11,6 +11,8 @@ function open() {
       const db = r.result;
       if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
       if (!db.objectStoreNames.contains('snaps')) db.createObjectStore('snaps', { keyPath: 'id', autoIncrement: true });
+      // images on list lines, kept out of the project so saves and undo stay light
+      if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -29,6 +31,18 @@ function tx(store, mode, fn) {
 }
 
 export const kvGet = (k) => tx('kv', 'readonly', (s) => s.get(k));
+export const mediaPut = (rec) => tx('media', 'readwrite', (s) => s.put(rec));
+export const mediaGet = (id) => tx('media', 'readonly', (s) => s.get(id));
+export const mediaKeys = () => tx('media', 'readonly', (s) => s.getAllKeys()).then((a) => a || []);
+export function mediaGetMany(ids) {
+  return open().then((db) => new Promise((res, rej) => {
+    const t = db.transaction('media', 'readonly'), s = t.objectStore('media'), out = [];
+    ids.forEach((id, i) => { const r = s.get(id); r.onsuccess = () => { out[i] = r.result || null; }; });
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error);
+  }));
+}
+export const mediaDelete = (ids) => tx('media', 'readwrite', (s) => { ids.forEach((id) => s.delete(id)); });
 export const kvSet = (k, v) => tx('kv', 'readwrite', (s) => s.put(v, k));
 
 export async function loadProject() {

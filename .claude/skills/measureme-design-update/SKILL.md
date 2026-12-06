@@ -23,6 +23,7 @@ From the image or description, list each change and sort it:
 - **Moving or renaming something the owner may have changed** → `update` with `when` holding the value you expect, so their change wins.
 - **Dimension callouts** the owner wants kept on the drawing ("keep 36 in between the sofa and the coffee table") → `add` to `rulers` with a `pts` list of two points. Runs with several legs (a walking path, a trim run, a rod around a corner) are spans: three or more `pts`. Tie every point to something real (house corner `hc`, opening edge `op`, door jamb `ft`, room wall `rm`, item `ob`) so the app can tell the owner what to measure for a verified number. Loose `{x, y}` points make it a sketch.
 - **Colors and finishes**: paint chips, brand and code, cabinet or floor colors → `setFinish` (library entry), then `assign` to surfaces.
+- **Plans, to-dos, shopping and furniture lists, project steps** ("we want pantry shelves: measure, buy brackets, install") → `add` to `lists`. Give each line a `space` (`house`, a room id, or `outside`) and `text`; nest steps with `parent` (the parent line's `id`, so give parents a readable id like `n-pantry`). Use `tag` (`todo`, `buy`, `furniture`, `project`, `addition`, `mod`, `custom`, `idea`), `qty` and `cost` for things to buy, `links` for product pages, and `ref` to point a line at the item it is about (`ob:fx1`, `op:F7`, `rm:kit`).
 - **Field measurements**: numbers the owner says were taped on site → `measure`. Use `measure` only when the owner says the numbers were measured. Drawings and estimates are `setPlan`.
 
 Ignore construction-site clutter in photos (dirt piles, blocks, equipment, workers). Photos taken while the house is being set may show the two halves apart. The model is always one joined house.
@@ -81,6 +82,6 @@ Tell the owner in a few lines:
 ## Rules
 
 - Never overwrite a measured value or touch a locked item. The app enforces this, so do not use `force` unless the owner explicitly asks to replace a measurement.
-- Do not commit the owner's photos to the repo. Pages makes the repo public. The app keeps reference photos on the device.
+- Do not commit the owner's photos to the repo. Pages makes the repo public. The app keeps reference photos on the device. For the same reason, do not put the owner's photos in an update's `media`: give list lines links instead, and the owner adds photos to lines in the app.
 - Keep the two house halves joined. Do not change house dims to model the gap seen during setting.
 - When an input is ambiguous (which wall, which side is "left"), choose the most reasonable reading, say which one you used, and keep it easy to adjust.

@@ -4,6 +4,8 @@ import { fmtFtIn, fmtSigned, fmtIn } from './measure.js';
 import { rulerEnds, rulerWhere, describeAnchor, isAttached, sameCtx, analyzeRuler } from './ruler.js';
 import { openColorPicker } from './color.js';
 import { confirmModal } from './sheets.js';
+import { spaceOfRef } from './lists.js';
+import { kids, progress, spaceName } from './listmodel.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
@@ -91,6 +93,8 @@ function roomExtras(app, ref, r) {
   const btns = [];
   if (app.room !== r.id) btns.push(`<button class="btn primary" data-a="focus" data-ref="${ref}">Open room</button>`);
   btns.push(`<button class="btn" data-a="view" data-v="elev" data-ref="${ref}">Walls</button><button class="btn" data-a="view" data-v="3d" data-ref="${ref}">3D</button>`);
+  const open = (app.p.lists || []).filter((x) => x.space === r.id && !x.done).length;
+  btns.push(`<button class="btn" data-a="lists" data-ref="${ref}">List${open ? ` <b class="cnt">${open}</b>` : ''}</button>`);
   h += `<div class="row-btns" style="margin-top:6px">${btns.join('')}</div>`;
   h += `<p class="note">${fmtFtIn(g.bbox[2] - g.bbox[0])} × ${fmtFtIn(g.bbox[3] - g.bbox[1])} overall · ${Math.round(g.area / 144)} sq ft · corners are numbered on the plan</p>`;
   h += '\u0000';
@@ -260,9 +264,32 @@ export function renderInspector(app, ref) {
     if (it.kind === 'opening') h += coverSection(app, it);
     h += measureSection(app, ref, it);
   }
+  if (it.kind !== 'ruler') h += notesSection(app, ref, it);
   h += finishSection(app, ref, it);
   if (it.kind === 'opening') h += `<p class="note">${esc(it.spec || '')}${it.room ? ` · ${esc(it.room)}` : ''} · tag ${esc(it.tag)} · ${it.id}</p>`;
   if (it.kind === 'object' && it.track) h += '';
+  return h;
+}
+
+// Lines from the lists about this room or item, with a way to add one.
+const BOX = '<i></i>';
+function notesSection(app, ref, it) {
+  const p = app.p, all = p.lists || [];
+  let lines, title, space;
+  if (it.kind === 'room') { space = it.id; lines = kids(p, null, it.id); title = 'List'; }
+  else if (it.kind === 'house') { space = 'house'; lines = kids(p, null, 'house'); title = 'Whole-house list'; }
+  else { space = spaceOfRef(ref); lines = all.filter((x) => x.ref === ref); title = 'Notes'; }
+  const open = lines.filter((x) => !x.done);
+  const show = [...open, ...lines.filter((x) => x.done)].slice(0, 4);
+  let h = `<div class="sec"><h3><span>${title}</span><span>${lines.length ? `${lines.length - open.length} of ${lines.length} checked` : ''}</span></h3>`;
+  for (const x of show) {
+    const pr = kids(p, x.id).length ? progress(p, x.id) : null;
+    const extra = [x.images.length ? `${x.images.length} photo${x.images.length > 1 ? 's' : ''}` : '', x.links.length ? `${x.links.length} link${x.links.length > 1 ? 's' : ''}` : '', pr ? `${pr.done}/${pr.total} steps` : ''].filter(Boolean).join(' · ');
+    h += `<button class="note-line${x.done ? ' done' : ''}" data-a="note-go" data-id="${esc(x.id)}" data-space="${esc(x.space)}">${BOX}<span>${esc(x.text || 'Untitled line')}${extra ? `<small style="display:block;color:var(--muted);font-size:12px;text-decoration:none">${extra}</small>` : ''}</span></button>`;
+  }
+  if (lines.length > show.length) h += `<p class="note">${lines.length - show.length} more in the list</p>`;
+  h += `<div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="note-add" data-ref="${esc(ref)}" data-space="${esc(space)}">+ Add a ${it.kind === 'room' || it.kind === 'house' ? 'line' : 'note'}</button>`;
+  h += `<button class="btn small" data-a="lists" data-ref="${esc(ref)}" data-space="${esc(space)}">Open ${esc(it.kind === 'room' || it.kind === 'house' ? 'list' : spaceName(p, space) + ' list')}</button></div></div>`;
   return h;
 }
 
@@ -290,6 +317,9 @@ export function bindInspector(app, el) {
     else if (a === 'unlock') app.unlock(ref);
     else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.isMeasured(m.getItem(p, ref).dims[s.key])); if (sl) app.openDim(ref, sl.key); }
     else if (a === 'focus') app.focusRoom(ref.slice(3));
+    else if (a === 'lists') app.openLists({ space: t.dataset.space || (ref && ref.startsWith('rm:') ? ref.slice(3) : spaceOfRef(ref)) });
+    else if (a === 'note-add') { const it = m.getItem(p, ref); app.openLists({ space: t.dataset.space, add: true, ref: it && (it.kind === 'room' || it.kind === 'house') ? null : ref }); }
+    else if (a === 'note-go') app.openLists({ space: t.dataset.space, focusId: t.dataset.id });
     else if (a === 'sel') app.select(ref, { fit: true, focus: ref.startsWith('ft:') });
     else if (a === 'view') {
       const it = m.getItem(p, ref);

@@ -1,13 +1,16 @@
 // measureMe app controller: one shared project, every view derived from it.
 import * as m from './model.js';
 import { fmtFtIn } from './measure.js';
-import { loadProject, saveProject, snapshot, persist, flush } from './store.js';
+import { loadProject, saveProject, snapshot, persist, flush, listSnaps } from './store.js';
 import { PlanView } from './plan.js';
 import { ElevView } from './elev.js';
 import { openKeypad } from './keypad.js';
 import { renderInspector, bindInspector } from './inspector.js';
 import { openMenu, openVerifyList, openAddItem, checkUpdates, loadPhotos, confirmModal } from './sheets.js';
 import { refreshRulerCache, newRulerId, rulerEnds, analyzeRuler, planPoint, elevFrame, elevPoint } from './ruler.js';
+import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lists.js';
+import { gcMedia } from './media.js';
+import { mediaIds } from './listmodel.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -422,7 +425,10 @@ app.render = () => {
   else if (app.view === 'elev') app.elevView.render();
   else if (app.view3d) app.view3d.rebuild();
   savePrefs();
+  refreshLists();
 };
+app.openLists = (opt) => openLists(opt);
+app.closeLists = () => closeLists();
 
 /* ---------- sheet gestures ---------- */
 function bindSheet() {
@@ -463,6 +469,7 @@ async function boot() {
   app.elevView = new ElevView($('#elev'), app);
   bindInspector(app, $('#sheetBody'));
   bindSheet();
+  initLists(app);
 
   $('#ctxbar').addEventListener('click', (e) => {
     const b = e.target.closest('[data-c]');
@@ -497,10 +504,12 @@ async function boot() {
     else app.view3d && app.view3d.fit();
   });
   document.addEventListener('keydown', (e) => {
-    if (document.querySelector('.modal')) return;
-    if (e.target.closest && e.target.closest('input,textarea,select')) return;
+    if (document.querySelector('.modal, .lightbox')) return;
+    if (e.target.closest && e.target.closest('input,textarea,select,.drawer')) return;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) app.doRedo(); else app.doUndo(); }
+    else if (e.key === 'Escape' && listsOpen()) closeLists();
+    else if (e.key === 'l' && !mod) { if (listsOpen()) closeLists(); else openLists(); }
     else if (e.key === 'Escape') { if (app.mdraft) app.cancelDraft(); else if (app.tool) app.setTool(null); else if (app.sel) app.select(null); else if (app.room) app.unfocus(); }
     else if (e.key === 'Enter' && app.mdraft) app.finishDraft();
     else if (e.key === 'r' && !mod) app.setTool('ruler');
@@ -519,8 +528,20 @@ async function boot() {
   requestAnimationFrame(() => { app.planView.fitHouse(); app.render(); });
   persist();
   loadPhotos(app);
+  setTimeout(cleanMedia, 5000);
   registerSW();
   if (navigator.onLine) setTimeout(() => checkUpdates(app, true), 1500);
+}
+
+// Photos on list lines live in their own store. Drop the ones nothing points at any more:
+// not the plan, not a saved snapshot (so restoring one keeps its photos), not the undo history.
+async function cleanMedia() {
+  try {
+    const keep = mediaIds(app.p.lists);
+    for (const s of await listSnaps()) for (const id of mediaIds(s.data && s.data.lists)) keep.add(id);
+    for (const u of [...app.undo, ...app.redo]) { try { for (const id of mediaIds(JSON.parse(u.data).lists)) keep.add(id); } catch (e) { /* skip */ } }
+    await gcMedia(keep);
+  } catch (e) { /* not important */ }
 }
 
 function registerSW() {

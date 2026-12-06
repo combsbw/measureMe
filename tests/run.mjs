@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseLength, fmtFtIn, fmtDim, toEntry, fmtSigned } from '../js/measure.js';
 import * as m from '../js/model.js';
 import { applyUpdate, validateUpdate } from '../js/updates.js';
+import * as L from '../js/listmodel.js';
 import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshRulerCache, analyzeRuler } from '../js/ruler.js';
 
 let n = 0;
@@ -355,6 +356,151 @@ t('an unrelated measurement keeps a ruler\'s analysis, a related one refreshes i
   m.setMeasure(p, 'op:F7', 'fromA', 399);
   const A2 = analyzeRuler(p, r);
   assert.notEqual(A2, A1); assert.equal(A2.basis, 'verified'); assert.equal(A2.total, 399);
+});
+
+/* ---------- lists ---------- */
+const lp = () => { const p = { rooms: [{ id: 'kit', name: 'Kitchen' }, { id: 'liv', name: 'Living room' }], lists: [] }; return p; };
+const texts = (p, parent, space) => L.kids(p, parent, space).map((x) => x.text);
+t('lists: insert in order, after a sibling, and under a parent', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'A' }, { space: 'kit' });
+  const c = L.insertItem(p, { text: 'C' }, { space: 'kit' });
+  L.insertItem(p, { text: 'B' }, { space: 'kit', after: a.id });
+  assert.deepEqual(texts(p, null, 'kit'), ['A', 'B', 'C']);
+  const s1 = L.insertItem(p, { text: 'step 1' }, { parent: c.id });
+  assert.equal(s1.space, 'kit'); assert.equal(s1.parent, c.id);
+  assert.deepEqual(L.kids(p, null, 'kit').map((x) => x.order), [1, 2, 3]);
+});
+t('lists: indent nests under the line above, outdent puts it back after its parent', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'A' }, { space: 'house' });
+  const b = L.insertItem(p, { text: 'B' }, { space: 'house' });
+  const c = L.insertItem(p, { text: 'C' }, { space: 'house' });
+  assert.equal(L.indent(p, a.id), false);
+  assert.ok(L.indent(p, b.id)); assert.ok(L.indent(p, c.id));
+  assert.deepEqual(texts(p, a.id), ['B', 'C']); assert.deepEqual(texts(p, null, 'house'), ['A']);
+  assert.ok(L.indent(p, c.id)); // under B now
+  assert.deepEqual(texts(p, b.id), ['C']);
+  assert.ok(L.outdent(p, c.id));
+  assert.deepEqual(texts(p, a.id), ['B', 'C']);
+  assert.ok(L.outdent(p, b.id));
+  assert.deepEqual(texts(p, null, 'house'), ['A', 'B']); assert.deepEqual(texts(p, a.id), ['C']);
+  assert.equal(L.outdent(p, a.id), false);
+});
+t('lists: move up and down within siblings only', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'A' }, { space: 'house' });
+  const b = L.insertItem(p, { text: 'B' }, { space: 'house' });
+  assert.equal(L.move(p, a.id, -1), false);
+  assert.ok(L.move(p, b.id, -1));
+  assert.deepEqual(texts(p, null, 'house'), ['B', 'A']);
+  assert.equal(L.move(p, a.id, 1), false);
+});
+t('lists: checking a project checks its steps; progress and stats', () => {
+  const p = lp();
+  const pr = L.insertItem(p, { text: 'Paint' }, { space: 'liv' });
+  const s1 = L.insertItem(p, { text: 'Tape' }, { parent: pr.id });
+  L.insertItem(p, { text: 'Prime' }, { parent: pr.id });
+  L.insertItem(p, { text: 'Brushes', tag: 'buy', qty: 3, cost: 12.5 }, { parent: s1.id });
+  L.insertItem(p, { text: 'Rug', tag: 'buy' }, { space: 'liv' });
+  assert.deepEqual(L.progress(p, pr.id), { done: 0, total: 3 });
+  L.setDone(p, s1.id, true);
+  assert.deepEqual(L.progress(p, pr.id), { done: 2, total: 3 });
+  let st = L.spaceStats(p, 'liv');
+  assert.equal(st.total, 5); assert.equal(st.buy, 1); assert.equal(st.cost, 0);
+  L.setDone(p, s1.id, false); L.byId(p, L.descendants(p, s1.id)[0].id).done = false;
+  st = L.spaceStats(p, 'liv');
+  assert.equal(st.buy, 2); assert.equal(st.cost, 37.5); assert.equal(st.priced, 1);
+  L.setDone(p, pr.id, true);
+  assert.ok(L.descendants(p, pr.id).every((x) => x.done));
+});
+t('lists: move to another space takes the steps along; remove takes them too', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'Shelves' }, { space: 'house' });
+  const s = L.insertItem(p, { text: 'Brackets' }, { parent: a.id });
+  L.insertItem(p, { text: 'Screws' }, { parent: s.id });
+  assert.ok(L.moveToSpace(p, s.id, 'kit'));
+  assert.equal(L.byId(p, s.id).parent, null);
+  assert.ok(L.descendants(p, s.id).every((x) => x.space === 'kit'));
+  assert.deepEqual(texts(p, null, 'kit'), ['Brackets']);
+  const gone = L.removeItem(p, s.id);
+  assert.equal(gone.length, 2); assert.equal(p.lists.length, 1);
+});
+t('lists: duplicate copies steps unchecked with new ids', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'Install blinds', images: ['m1'], links: [{ url: 'https://x.com/b', title: 'B' }] }, { space: 'liv' });
+  L.insertItem(p, { text: 'Measure', done: true }, { parent: a.id });
+  const c = L.duplicate(p, a.id);
+  assert.notEqual(c.id, a.id); assert.deepEqual(c.images, ['m1']); assert.equal(c.links[0].url, 'https://x.com/b');
+  const ck = L.kids(p, c.id);
+  assert.equal(ck.length, 1); assert.equal(ck[0].done, false); assert.notEqual(ck[0].id, L.kids(p, a.id)[0].id);
+  assert.deepEqual(texts(p, null, 'liv'), ['Install blinds', 'Install blinds']);
+});
+t('lists: merge adds new lines, keeps the newer edit, fixes orphans and unknown spaces', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'Mine' }, { space: 'kit' });
+  a.updated = '2026-01-02T00:00:00Z';
+  const inc = [
+    { id: a.id, text: 'Older copy', space: 'kit', updated: '2026-01-01T00:00:00Z' },
+    { id: 'n-new', text: 'From phone', space: 'liv', updated: '2026-01-03T00:00:00Z', images: ['m9'] },
+    { id: 'n-kid', text: 'Lost step', space: 'liv', parent: 'n-missing' },
+    { id: 'n-gar', text: 'Garage', space: 'garage' },
+    { text: 'no id' },
+  ];
+  const r = L.mergeLists(p, inc);
+  assert.deepEqual(r, { added: 3, updated: 0 });
+  assert.equal(L.byId(p, a.id).text, 'Mine');
+  assert.equal(L.byId(p, 'n-kid').parent, null);
+  assert.equal(L.byId(p, 'n-gar').space, 'house');
+  const r2 = L.mergeLists(p, [{ id: a.id, text: 'Newer', space: 'kit', updated: '2026-02-01T00:00:00Z' }]);
+  assert.deepEqual(r2, { added: 0, updated: 1 });
+  assert.equal(L.byId(p, a.id).text, 'Newer');
+  assert.deepEqual([...L.mediaIds(p.lists)], ['m9']);
+});
+t('lists: links are web, mail or phone only', () => {
+  assert.equal(L.normalizeUrl('homedepot.com/p/1'), 'https://homedepot.com/p/1');
+  assert.equal(L.normalizeUrl('http://a.b/c?d=1'), 'http://a.b/c?d=1');
+  assert.equal(L.normalizeUrl('mailto:a@b.com'), 'mailto:a@b.com');
+  assert.equal(L.normalizeUrl('javascript:alert(1)'), null);
+  assert.equal(L.normalizeUrl('data:text/html,hi'), null);
+  assert.equal(L.normalizeUrl(''), null);
+  assert.equal(L.makeItem({ links: [{ url: 'javascript:x' }, { url: 'ikea.com' }] }).links.length, 1);
+  assert.equal(L.linkLabel({ url: 'https://www.ikea.com/us/en/p/kallax' }), 'ikea.com/us/en/p/kallax');
+});
+t('lists: plain text copy', () => {
+  const p = lp();
+  const a = L.insertItem(p, { text: 'Paint', tag: 'project' }, { space: 'kit' });
+  L.insertItem(p, { text: 'Brushes', tag: 'buy', qty: 2, cost: 9, links: [{ url: 'https://x.com', title: 'Shop' }] }, { parent: a.id });
+  L.setDone(p, L.kids(p, a.id)[0].id, true);
+  assert.equal(L.listsText(p, ['house', 'kit']), 'KITCHEN\n[ ] Paint (Project)\n  [x] Brushes (To buy ×2 $9)\n    Shop: https://x.com/');
+});
+t('update adds list lines with steps and skips repeats', () => {
+  const p = seed();
+  const kit = p.rooms.find((r) => /kitchen/i.test(r.name)).id;
+  const u = { schema: 'measureme-update/1', id: 'lists-1', ops: [
+    { op: 'add', collection: 'lists', item: { id: 'n-pantry', space: kit, text: 'Pantry shelves', tag: 'project', links: [{ url: 'ikea.com/x' }] } },
+    { op: 'add', collection: 'lists', item: { id: 'n-p1', parent: 'n-pantry', text: 'Buy brackets', tag: 'buy', qty: 6, cost: 4.5 } },
+    { op: 'add', collection: 'lists', item: { space: 'nowhere', text: 'Somewhere else' } },
+    { op: 'add', collection: 'lists', item: { id: 'n-x', parent: 'n-none', text: 'Orphan' } },
+    { op: 'update', ref: 'li:n-p1', set: { done: true } },
+  ] };
+  assert.deepEqual(validateUpdate(u), []);
+  const r = applyUpdate(p, u);
+  assert.equal(L.byId(p, 'n-p1').parent, 'n-pantry'); assert.equal(L.byId(p, 'n-p1').space, kit);
+  assert.equal(L.byId(p, 'n-p1').done, true);
+  assert.equal(L.byId(p, 'n-pantry').links[0].url, 'https://ikea.com/x');
+  assert.equal(p.lists.find((x) => x.text === 'Somewhere else').space, 'house');
+  assert.equal(r.skipped.length, 1);
+  const r2 = applyUpdate(p, Object.assign({}, u, { id: 'lists-2', ops: u.ops.slice(0, 2) }));
+  assert.equal(r2.skipped.length, 2); assert.equal(p.lists.length, 3);
+  assert.deepEqual(validateUpdate({ schema: 'measureme-update/1', id: 'x', ops: [{ op: 'add', collection: 'lists', item: {} }] }).length, 1);
+  const r3 = applyUpdate(p, { schema: 'measureme-update/1', id: 'lists-3', ops: [{ op: 'remove', ref: 'li:n-pantry' }] });
+  assert.equal(r3.applied.length, 1); assert.equal(p.lists.length, 1);
+});
+t('migrate gives old projects an empty list', () => {
+  const p = seed(); delete p.lists;
+  m.migrate(p);
+  assert.deepEqual(p.lists, []);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

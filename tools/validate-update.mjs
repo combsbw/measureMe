@@ -21,6 +21,11 @@ console.log(`${upd.id}: ${upd.title || ''}`);
 console.log(`Applied ${res.applied.length}:`); res.applied.forEach((a) => console.log('  + ' + a));
 if (res.skipped.length) { console.log(`Skipped ${res.skipped.length}:`); res.skipped.forEach((a) => console.log('  - ' + a)); }
 console.log(`Lock-in measurements: ${before.dims} -> ${after.dims}. Objects: ${seed.objects.length}. Structures: ${seed.structures.length}.`);
+if ((seed.lists || []).length) {
+  const carried = new Set(Object.keys(upd.media || {}));
+  const missing = [...new Set(seed.lists.flatMap((x) => x.images))].filter((id) => !carried.has(id));
+  console.log(`List lines: ${seed.lists.length}. Photos carried: ${carried.size}.${missing.length ? ` Photo ids not in this update (must already be on the device): ${missing.join(', ')}` : ''}`);
+}
 const idx = JSON.parse(readFileSync(new URL('../updates/index.json', import.meta.url), 'utf8'));
 if (!idx.updates.some((u) => u.id === upd.id)) console.log('Reminder: add this update to updates/index.json');
 if (res.skipped.length) process.exitCode = 3;
