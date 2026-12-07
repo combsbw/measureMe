@@ -1,7 +1,7 @@
 // Electrical devices and vents on the plan: symbols colored by circuit in the Electric view,
 // plain symbols on the Plan when the Electrical layer is on. Returns SVG in plan inches.
 import * as m from './model.js';
-import { DEV, isDevice, isSwitch, isLight, circuitColor, circuitById, runEstimate } from './elec.js';
+import { DEV, isDevice, isSwitch, isLight, circuitColor, circuitById, runEstimate, deviceShown, relatedCircuits, panelOpts } from './elec.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LETTER = { gfi: 'G', usb: 'U', r240: '240', heattape: 'HT', switch: 'S', switch3: 'S3', exhaust: 'EF', whf: 'WHF', smoke: 'SD', smokeco: 'CO', jbox: 'J', hood: 'H', thermostat: 'T' };
@@ -82,22 +82,25 @@ function glyph(o, c, R, k, col, fill, pal, isSel) {
 // opts.elec: the Electric view (circuit colors, links, labels); otherwise the plain layer.
 export function devicesSvg(app, k, pal, opts = {}) {
   const p = app.p, sc = app.scene, elec = !!opts.elec, sel = app.sel;
-  const focus = elec ? focusCircuit(app) : null;
+  // what the selection is tied to: its circuits light up (and their wiring), the rest fade
+  const selIt = sel && m.getItem(p, sel);
+  const po = panelOpts(p);
+  const hot = elec || (selIt && isDevice(selIt)) ? relatedCircuits(p, sel, po) : new Map();
   const room = app.room;
   const R = elec ? Math.max(2.6, 6.2 * k) : Math.max(2.2, 4.6 * k);
   const drag = app.dragTemp;
-  const devs = sc.objects.filter((so) => isDevice(so.item));
+  const devs = sc.objects.filter((so) => deviceShown(p, so.item, { elec, sel }));
   const pos = new Map();
   for (const so of devs) { const o = so.item; pos.set(o.id, anchorOf(o, R, drag && drag.id === o.id ? drag : null)); }
   const colOf = (o) => (DEV[o.dev].cat === 'hvac' ? LAYER_HVAC : elec ? (o.circuit ? circuitColor(o.circuit) : pal.muted) : LAYER_ELEC);
-  const dimOf = (o) => (focus && String(o.circuit || '') !== focus && !(sel === 'ob:' + o.id)) ? 0.22 : room && o.room !== room && o.room ? 0.45 : 1;
+  const dimOf = (o) => (hot.size && !hot.has(String(o.circuit || '')) && !(sel === 'ob:' + o.id)) ? 0.22 : room && o.room !== room && o.room ? 0.45 : 1;
   let h = '';
-  // the circuit being traced: an estimated cable route from the panel, device to device
-  if (elec && focus) {
-    const c = circuitById(p, focus);
+  // the circuits being traced: an estimated cable route from the panel, device to device
+  for (const cid of po.wiring ? hot.keys() : []) {
+    const c = circuitById(p, cid);
     const R0 = c && runEstimate(p, c);
     if (R0) {
-      const col = circuitColor(focus);
+      const col = circuitColor(cid);
       let d = `M${R0.panel.x} ${R0.panel.y}`, cur = [R0.panel.x, R0.panel.y];
       for (const o of R0.order) { const q = pos.get(o.id) || [o.x, o.y]; d += ` L${q[0]} ${cur[1]} L${q[0]} ${q[1]}`; cur = q; }
       h += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${2.6 * k}" stroke-dasharray="${7 * k} ${4 * k}" stroke-linejoin="round" opacity="0.75" pointer-events="none"/>`;
@@ -108,8 +111,9 @@ export function devicesSvg(app, k, pal, opts = {}) {
     for (const so of devs) {
       const s = so.item;
       if (!isSwitch(s.dev) || !(s.controls || []).length) continue;
-      const a = pos.get(s.id), on = sel === 'ob:' + s.id || (focus && String(s.circuit) === focus);
-      const op = focus && !on ? 0.12 : on ? 0.95 : 0.45;
+      const a = pos.get(s.id), on = sel === 'ob:' + s.id || hot.has(String(s.circuit));
+      if (!a) continue;
+      const op = hot.size && !on ? 0.12 : on ? 0.95 : 0.45;
       for (const id of s.controls) {
         const b = pos.get(id);
         if (!b) continue;

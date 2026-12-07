@@ -740,5 +740,71 @@ t('electrical: devices snap to the nearest wall and face out from it', () => {
   assert.equal(out.rot, 0);
   assert.equal(out.room, null);
 });
+t('electrical: wall receptacles sit under the windows, clear of doors and windows', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const z = E.outletHeight(p);
+  assert.ok(z + E.DEV.recept.h < 16 - m.trimSpec(p).cw, 'plate top under the casing of a 16 in sill');
+  for (const o of p.objects.filter(E.isStandardOutlet)) if (o.dev === 'recept') assert.equal(o.z, z, o.id);
+  // nothing standing in a doorway or across a window
+  for (const o of p.objects.filter((x) => E.isDevice(x) && (x.mount === 'wall' || x.mount === 'ext') && !['extlight', 'return'].includes(x.dev))) {
+    const c = E.clearOpenings(p, sc, o);
+    assert.equal(c.moved, false, `${o.id} sits in ${c.past}`);
+  }
+  // outdoor lights: one each side of every outside door
+  for (const d of sc.openings.filter((op) => op.item.type !== 'window')) {
+    const along = d.wall === 'back' || d.wall === 'front' ? 'x' : 'y';
+    const ls = p.objects.filter((o) => o.dev === 'extlight' && Math.abs(o[along] - (d.s + d.e) / 2) < 70 && (d.wall === 'back' ? o.y < 0 : d.wall === 'front' ? o.y > sc.M.D : d.wall === 'left' ? o.x < 0 : o.x > sc.M.L));
+    assert.equal(ls.length, 2, d.item.id);
+    assert.ok(ls.some((o) => o[along] < d.s) && ls.some((o) => o[along] > d.e), `${d.item.id}: a light each side`);
+  }
+  // one height for all of them
+  p.settings.outletZ = 12;
+  assert.equal(E.outletHeight(p), 12);
+});
+t('electrical: the Lights chip hides lights and ceiling devices only', () => {
+  const p = m.migrate(seed());
+  const by = (dev) => p.objects.find((o) => o.dev === dev);
+  p.settings.showDevices = true; p.settings.showLights = false;
+  assert.equal(E.deviceShown(p, by('light')), false);
+  assert.equal(E.deviceShown(p, by('smoke')), false);
+  assert.equal(E.deviceShown(p, by('extlight')), false);
+  assert.equal(E.deviceShown(p, by('recept')), true);
+  assert.equal(E.deviceShown(p, by('switch')), true);
+  assert.equal(E.deviceShown(p, by('register')), true);
+  assert.equal(E.deviceShown(p, by('light'), { sel: 'ob:' + by('light').id }), true, 'a picked light still shows');
+  p.settings.showDevices = false;
+  assert.equal(E.deviceShown(p, by('recept')), false);
+  assert.equal(E.deviceShown(p, by('recept'), { elec: true }), true);
+});
+t('electrical: the panel lays out breakers, moves them, and lights up what an item is tied to', () => {
+  const p = m.migrate(seed());
+  const L = E.panelLayout(p);
+  assert.equal(L.spaces % 2, 0);
+  const one = L.at.get('1');
+  assert.deepEqual([one.slot, one.poles], [1, 2], '2-pole at its own number');
+  assert.notEqual(L.at.get('3').slot, 3, 'circuit 3 cannot sit under the 2-pole');
+  const used = [...L.used.keys()];
+  assert.equal(used.length, new Set(used).size);
+  // move circuit 24 to an empty space; then swap it with 25
+  const free = [...Array(L.spaces)].map((_, i) => i + 1).find((s) => !L.used.has(s));
+  assert.equal(E.moveBreaker(p, '24', free), true);
+  assert.equal(E.panelLayout(p).at.get('24').slot, free);
+  const s25 = E.panelLayout(p).at.get('25').slot;
+  assert.equal(E.moveBreaker(p, '24', s25), true);
+  assert.equal(E.panelLayout(p).at.get('25').slot, free);
+  assert.equal(E.moveBreaker(p, '14', s25), false, 'a 2-pole will not swap with a 1-pole');
+  // what lights up
+  const sw = p.objects.find((o) => o.id === 'el-ent-switch-1');
+  const r = E.relatedCircuits(p, 'ob:' + sw.id, E.panelOpts(p));
+  assert.equal(r.get('5'), 'its circuit');
+  const fridge = p.objects.find((o) => !o.dev && /refrig/i.test(o.name));
+  if (fridge) assert.ok(E.relatedCircuits(p, 'ob:' + fridge.id).has('34'), 'the refrigerator receptacle behind it');
+  const room = E.relatedCircuits(p, 'rm:pbr');
+  assert.ok(room.has('24') && room.has('5'));
+  const withRoom = E.relatedCircuits(p, 'ob:el-pbr-recept-1', Object.assign(E.panelOpts(p), { room: true }));
+  assert.ok(withRoom.has('5'));
+  assert.equal(E.relatedCircuits(p, 'ob:el-pbr-recept-1').has('5'), false);
+});
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -26,6 +26,84 @@ function circuitRow(app, c) {
   return `<button class="list-item ckt" data-e="sel" data-ref="ci:${esc(c.id)}"><span class="cnum" style="--c:${E.circuitColor(c.id)}">${esc(c.id)}</span><span>${esc(c.name)}<small>${esc(sub)}</small>${loadBar(L)}</span>${CHEV}</button>`;
 }
 
+/* ---------- the main panel, drawn as breakers ---------- */
+// hot: circuits tied to the selection (id -> why). Odd positions down the left, even down the right.
+function panelHtml(app, hot, { compact = false } = {}) {
+  const p = app.p, L = E.panelLayout(p), o = E.panelOpts(p);
+  const move = !compact && app.ui.epMove, pick = move ? app.ui.epPick : null;
+  const top = Math.max(2, ...L.used.keys());
+  const rows = compact ? Math.ceil(top / 2) : L.spaces / 2;
+  let cells = '';
+  for (const [cid, a] of L.at) {
+    const c = E.circuitById(p, cid), Ld = E.circuitLoad(p, c);
+    const col = a.slot % 2 ? 1 : 2, isHot = hot.has(cid), dim = hot.size && !isHot;
+    const cls = `ep-bkr${col === 2 ? ' r' : ''}${isHot ? ' hot' : ''}${dim ? ' dim' : ''}${pick === cid ? ' picked' : ''}${a.poles > 1 ? ' p2' : ''}`;
+    cells += `<button class="${cls}" style="grid-column:${col};grid-row:${Math.ceil(a.slot / 2)} / span ${a.poles};--c:${E.circuitColor(cid)}" data-e="ep" data-c="${esc(cid)}" data-s="${a.slot}" title="${esc(`Circuit ${cid}: ${c.name}${isHot ? ' (' + hot.get(cid) + ')' : ''}`)}">`
+      + `<i class="ep-pos">${E.slotLabel(a.slot, a.poles)}</i><b class="ep-num">${esc(cid)}</b><span class="ep-a">${c.amps || 15} A</span>`
+      + (!compact && o.names ? `<span class="ep-name">${esc(c.name)}</span>` : '')
+      + (o.load ? `<span class="ep-load ${Ld.over ? 'over' : Ld.high ? 'high' : ''}"><i style="width:${Math.min(100, Ld.pct * 100)}%"></i></span>` : '') + '</button>';
+  }
+  for (let sl = 1; sl <= rows * 2; sl++) if (!L.used.has(sl)) cells += `<button class="ep-empty${sl % 2 ? '' : ' r'}" style="grid-column:${sl % 2 ? 1 : 2};grid-row:${Math.ceil(sl / 2)}" data-e="ep" data-s="${sl}" ${move ? '' : 'tabindex="-1"'} aria-label="Space ${sl}"><i class="ep-pos">${sl}</i></button>`;
+  return `<div class="epanel${compact ? ' compact' : ''}${move ? ' moving' : ''}"><div class="ep-main"><span>Main breaker</span><b>${p.settings.serviceAmps || 200} A</b></div><div class="ep-grid" style="grid-template-rows:repeat(${rows}, auto)">${cells}</div></div>`;
+}
+// what lit up and why, as rows that open each circuit
+function hotRows(app, hot) {
+  return [...hot].map(([cid, why]) => {
+    const c = E.circuitById(app.p, cid);
+    if (!c) return `<p class="note">Circuit ${esc(cid)} (${esc(why)}) is not in the panel schedule yet.</p>`;
+    return `<button class="list-item ckt" data-e="sel" data-ref="ci:${esc(cid)}"><span class="cnum" style="--c:${E.circuitColor(cid)}">${esc(cid)}</span><span>${esc(c.name)}<small>${esc(why)} · ${breaker(c)}</small></span>${CHEV}</button>`;
+  }).join('');
+}
+// A small panel in an item's details: its breakers light up.
+export function panelSection(app, ref) {
+  const p = app.p;
+  if (!(p.circuits || []).length) return '';
+  const hot = E.relatedCircuits(p, ref);
+  if (!hot.size) return '';
+  const o = E.panelOpts(p);
+  return `<div class="sec"><h3>At the panel<span>${hot.size} breaker${hot.size === 1 ? '' : 's'}${o.wiring ? ' · wiring on the plan' : ''}</span></h3>${panelHtml(app, hot, { compact: true })}${hotRows(app, hot)}
+    <div class="row-btns" style="margin-top:8px"><button class="btn small" data-e="panel-open">Panel and options</button></div></div>`;
+}
+// The whole panel with its options: on the Electric view's home sheet and the panel's own details.
+function panelFull(app, hot) {
+  const p = app.p, o = E.panelOpts(p), L = E.panelLayout(p);
+  const fixed = (p.circuits || []).some((c) => String(c.slot || '').trim());
+  const auto = [...L.at.values()].filter((a) => a.auto).length;
+  const tog = (k, label, sub) => `<label class="toggle"><span>${label}${sub ? `<small style="display:block;color:var(--muted);font-size:12px">${sub}</small>` : ''}</span><span class="switch"><input type="checkbox" data-e="ep-opt" data-k="${k}" ${o[k] ? 'checked' : ''}><i></i></span></label>`;
+  return `<div class="sec"><h3>Main panel<span>${app.ui.epMove ? (app.ui.epPick ? `move breaker ${esc(app.ui.epPick)}: tap its new space` : 'tap the breaker to move') : 'tap a breaker to trace it'}</span></h3>
+    ${panelHtml(app, hot)}
+    ${hot.size ? hotRows(app, hot) : ''}
+    <p class="note">${auto ? `${auto} breaker${auto === 1 ? ' sits' : 's sit'} by circuit number until you place ${auto === 1 ? 'it' : 'them'}. ` : ''}Pick any item, room or circuit and the breakers it is tied to light up here and on its details, with the wiring drawn on the plan.</p>
+    <div class="chips" style="margin:6px 0 4px"><button class="chip" data-e="ep-move" aria-pressed="${!!app.ui.epMove}">${app.ui.epMove ? 'Done moving' : 'Move breakers'}</button><button class="chip" data-e="add-ckt">Add a circuit</button>${fixed ? '<button class="chip" data-e="ep-reset">Positions by circuit number</button>' : ''}</div>
+    <details class="ep-opts"><summary class="note"><b>Panel options</b></summary>
+      <div class="fgrid"><label class="field"><span>Spaces</span><select data-e="ep-spaces">${[20, 24, 30, 32, 40, 42, 48, 60].filter((n) => n >= Math.max(...L.used.keys(), 2) - 1 || n === L.spaces).map((n) => `<option value="${n}" ${n === L.spaces ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      ${tog('names', 'Circuit names on the breakers')}
+      ${tog('load', 'Load bars on the breakers', 'Planned load against the breaker size')}
+      <p class="eyebrow" style="margin:10px 0 2px">When an item is picked, also light up</p>
+      ${tog('legs', 'Switch legs', 'A switch lights up the circuits of what it runs; a light, the circuit of its switch')}
+      ${tog('room', 'Everything in its room', 'Every circuit with a device in the same room')}
+      ${tog('wiring', 'Wiring on the plan', 'The estimated cable route of each circuit that lights up')}
+    </details></div>`;
+}
+
+/* ---------- receptacle height ---------- */
+function outletSection(app) {
+  const p = app.p, z = E.outletHeight(p);
+  const list = p.objects.filter(E.isStandardOutlet);
+  if (!list.length) return '';
+  const off = list.filter((o) => Math.abs((o.z || 0) - z) > 0.01 && !o.locked);
+  const set = typeof p.settings.outletZ === 'number';
+  return `<div class="sec"><h3>Receptacle height<span>${list.length} wall receptacles</span></h3>
+    <div class="fgrid"><label class="field"><span>Bottom of the plate (in)</span><input type="number" inputmode="decimal" step="0.25" min="0" max="23" data-e="oz" value="${z}"></label>
+    <div class="valbtn" style="cursor:default"><small>Center of the box</small>${fmtFtIn(z + E.DEV.recept.h / 2)}</div></div>
+    <p class="note">Every ordinary wall receptacle sits at this one height${set ? '' : ', for now an inch under the window casing (the low windows have a 16 in sill on the plan). Measure one and enter it here'}. Changing it moves all of them; counter, appliance and outdoor receptacles keep their own heights.${off.length ? ` ${off.length} ${off.length === 1 ? 'is' : 'are'} at another height.` : ''}</p>
+    ${off.length ? '<div class="row-btns"><button class="btn small" data-e="oz-all">Put them all at this height</button></div>' : ''}</div>`;
+}
+function setOutletZ(pp, z) {
+  pp.settings.outletZ = z;
+  for (const o of pp.objects) if (E.isStandardOutlet(o) && !o.locked) o.z = z;
+}
+
 /* ---------- nothing selected: the panel and the tools ---------- */
 export function renderElecHome(app) {
   const p = app.p;
@@ -37,6 +115,7 @@ export function renderElecHome(app) {
     <div class="insp-actions"><button class="btn small accent" data-e="add-dev">Add device</button><button class="icon-btn" data-a="close" aria-label="Put the schedule away">${X}</button></div></div>`;
   h += `<p class="note">From the factory electrical sheet. ${checked ? `${checked} of ${devs.length} checked on site.` : 'Positions and circuit numbers are read from the drawing; check them on site and at the panel.'} Tap a circuit to trace it, or a symbol to see it.</p>`;
   if (panel) h += `<div class="row-btns" style="margin:4px 0 8px"><button class="btn small" data-e="sel" data-ref="ob:${esc(panel.id)}">Main panel · ${esc((p.rooms.find((r) => r.id === panel.room) || {}).name || 'house')}</button><button class="btn small" data-e="lists">Electrical list${openCount(p) ? ` <b class="cnt">${openCount(p)}</b>` : ''}</button></div>`;
+  h += panelFull(app, E.relatedCircuits(p, app.room ? 'rm:' + app.room : null));
   // panel schedule
   h += `<div class="sec"><h3>Panel schedule<span>planned load · mark at 80%</span></h3>${cs.map((c) => circuitRow(app, c)).join('') || '<p class="empty">No circuits yet.</p>'}
     <div class="row-btns" style="margin-top:8px"><button class="btn small" data-e="add-ckt">Add a circuit</button></div></div>`;
@@ -49,6 +128,7 @@ export function renderElecHome(app) {
     <label class="field"><span>Service size</span><select data-e="svc">${[100, 125, 150, 200, 225, 320, 400].map((a) => `<option value="${a}" ${a === svc ? 'selected' : ''}>${a} A</option>`).join('')}</select></label></div>
     <p style="margin:8px 0 2px">${loadBar({ pct: sp })} <span class="note">${Math.round(sp * 100)}% of a ${svc} A service</span></p>
     <details><summary class="note">How this is worked out</summary><p class="note">${sqft(app).toLocaleString()} sq ft at 3 VA (${kva(D.lighting)}), ${D.small} small-appliance and ${D.laundry} laundry circuit${D.laundry === 1 ? '' : 's'} at 1,500 VA, fixed appliances ${kva(D.fixed)}; the first 10 kVA at 100% and the rest at 40%, plus electric heat ${kva(D.heat)} at 65%. In the style of the optional dwelling calculation (NEC 220.82). A planning figure, not a code calculation; appliance sizes are typical until you enter nameplate values on each device.</p></details></div>`;
+  h += outletSection(app);
   h += calcSection(app);
   h += troubleSection(app, null);
   h += listSection(app, null);
@@ -134,6 +214,7 @@ export function renderCircuit(app, ref, c) {
       ${planned ? `<div class="valbtn" style="cursor:default"><small>Drop at planned load</small>${planned.pct.toFixed(1)}%</div>` : ''}</div>
       <p class="note">Along the floor plan in right angles from the panel, device to device, plus drops in the walls. Drawn on the plan as a dashed line. The drops are a worst case, with the whole load at the far end; real circuits branch, so most devices see less. Real cable routes differ; measure before buying wire.${full && !full.ok ? ' <b class="bad">Over 3% at 80% load: worth checking if you add big loads at the far end.</b>' : ''}</p></div>`;
   }
+  h += panelSection(app, ref);
   // devices by room
   const byRoom = new Map();
   for (const o of ds) { const k = o.room || ''; if (!byRoom.has(k)) byRoom.set(k, []); byRoom.get(k).push(o); }
@@ -142,8 +223,10 @@ export function renderCircuit(app, ref, c) {
     const rn = rid ? (p.rooms.find((r) => r.id === rid) || {}).name || rid : 'Outside';
     h += `<p class="eyebrow" style="margin:10px 0 2px">${esc(rn)}</p>` + list.map((o) => devRow(app, o)).join('');
   }
-  if (!ds.length) h += '<p class="empty">Nothing on it yet. Put a device on it from the device details.</p>';
-  h += '</div>';
+  if (!ds.length) h += '<p class="empty">Nothing on it yet.</p>';
+  const picking = app.ui.ckPick === String(c.id);
+  h += `<div class="row-btns" style="margin-top:8px"><button class="btn small${picking ? ' accent' : ''}" data-e="ck-pick">${picking ? 'Done adding and removing' : 'Add or remove items on the plan'}</button></div>
+    ${picking ? `<p class="note">Tap receptacles, switches and lights on the plan: one on another circuit moves onto circuit ${esc(c.id)}; one already on it comes off.</p>` : ''}</div>`;
   h += listSection(app, ref);
   h += troubleSection(app, ref);
   h += `<div class="row-btns" style="margin-top:10px"><button class="btn danger" data-e="ckt-del">Delete circuit</button></div>`;
@@ -177,6 +260,7 @@ export function renderDevice(app, ref, o) {
     const L = E.circuitLoad(p, c);
     h += `<button class="list-item ckt" data-e="sel" data-ref="ci:${esc(c.id)}"><span class="cnum" style="--c:${E.circuitColor(c.id)}">${esc(c.id)}</span><span>${esc(c.name)}<small>${breaker(c)} · ${L.devices} devices · tap to trace</small>${loadBar(L)}</span>${CHEV}</button>`;
   }
+  if (o.dev === 'panel') h += panelFull(app, new Map());
   // a switch: the lights it runs
   if (E.isSwitch(o.dev)) {
     const ctl = new Set(o.controls || []);
@@ -189,6 +273,7 @@ export function renderDevice(app, ref, o) {
     const by = p.objects.filter((x) => E.isSwitch(x.dev) && (x.controls || []).includes(o.id));
     if (by.length) h += `<div class="sec"><h3>Switched by</h3>${by.map((x) => devRow(app, x)).join('')}</div>`;
   }
+  if (o.dev !== 'panel') h += panelSection(app, ref);
   h += `<div class="sec"><h3>Notes</h3><label class="field"><textarea rows="2" data-e="dev-note" placeholder="Brand, model, wattage, what you found">${esc(o.note || '')}</textarea></label></div>`;
   h += listSection(app, ref);
   h += `<div class="row-btns" style="margin-top:10px">${app.view === 'elec' ? '<button class="btn" data-e="view" data-v="3d">See in 3D</button><button class="btn" data-e="view" data-v="plan">On the plan</button>' : '<button class="btn" data-e="view" data-v="elec">Electric view</button>'}<button class="btn" data-a="dup">Duplicate</button><button class="btn danger" data-a="del">Delete</button></div>`;
@@ -213,7 +298,7 @@ export function addDevice(app, dev) {
   let x = (v[0] + v[2]) / 2, y = (v[1] + v[3]) / 2;
   const focus = app.sel && app.sel.startsWith('ci:') ? app.sel.slice(3) : '';
   const o = E.deviceInit(dev, { id: m.newId('o'), circuit: E.usesPower({ kind: 'object', dev }) ? focus : '', pinned: false, fresh: true, verified: false });
-  if (o.mount === 'wall' && dev === 'recept') o.z = 16;
+  if (o.mount === 'wall' && dev === 'recept') o.z = E.outletHeight(p);
   const sn = E.snapDevice(sc, o, x, y);
   if (sn) { x = sn.x; y = sn.y; o.rot = sn.rot; o.room = sn.room; }
   o.x = Math.round(x * 16) / 16; o.y = Math.round(y * 16) / 16;
@@ -234,6 +319,23 @@ export function bindElec(app, el) {
     if (a === 'sel') { app.select(ref, { fit: false }); }
     else if (a === 'lists') app.openLists({ space: 'elec' });
     else if (a === 'add-dev') openAddDevice(app);
+    else if (a === 'ep') {
+      const cid = t.dataset.c, slot = +t.dataset.s;
+      if (!app.ui.epMove) { if (cid) app.select('ci:' + cid, { fit: false }); return; }
+      const pick = app.ui.epPick;
+      if (!pick || pick === cid) { app.ui.epPick = pick === cid ? null : cid || null; app.render(); return; }
+      // try it on a copy first so a move that does not fit leaves no undo step
+      const trial = { circuits: JSON.parse(JSON.stringify(p.circuits)), settings: p.settings };
+      if (!E.moveBreaker(trial, pick, slot)) { app.toast(`Breaker ${pick} does not fit there`); return; }
+      app.ui.epPick = null;
+      app.commit(`Move breaker ${pick}`, (pp) => { E.moveBreaker(pp, pick, slot); });
+    } else if (a === 'ep-move') { app.ui.epMove = !app.ui.epMove; app.ui.epPick = null; app.render(); }
+    else if (a === 'ep-reset') app.commit('Breakers by circuit number', (pp) => { for (const c of pp.circuits) c.slot = ''; });
+    else if (a === 'panel-open') {
+      const pn = p.objects.find((o) => o.dev === 'panel');
+      if (pn) app.select('ob:' + pn.id, { fit: false }); else { app.sel = null; app.setView('elec'); }
+    } else if (a === 'ck-pick') { const id = ref && ref.startsWith('ci:') ? ref.slice(3) : null; app.ui.ckPick = app.ui.ckPick === id ? null : id; app.render(); }
+    else if (a === 'oz-all') app.commit('Receptacle height', (pp) => setOutletZ(pp, E.outletHeight(pp)));
     else if (a === 'add-ckt') {
       const ids = (p.circuits || []).map((c) => parseInt(c.id, 10)).filter((n) => isFinite(n));
       const id = String((ids.length ? Math.max(...ids) : 0) + 1);
@@ -271,6 +373,14 @@ export function bindElec(app, el) {
     if (!a) return;
     const ref = app.sel;
     if (a === 'svc') { app.commit('Service size', (pp) => { pp.settings.serviceAmps = +t.value; }); return; }
+    if (a === 'oz') {
+      const v = parseFloat(t.value);
+      if (!(v >= 0 && v < 24)) { app.toast('Enter a height from 0 to 23 in'); app.render(); return; }
+      app.commit('Receptacle height', (pp) => setOutletZ(pp, Math.round(v * 16) / 16));
+      return;
+    }
+    if (a === 'ep-opt') { app.commit('Panel option', (pp) => { pp.settings.panel = Object.assign({}, pp.settings.panel, { [t.dataset.k]: t.checked }); }); return; }
+    if (a === 'ep-spaces') { app.commit('Panel spaces', (pp) => { pp.settings.panel = Object.assign({}, pp.settings.panel, { spaces: +t.value }); }); return; }
     if (t.dataset.ec) return;
     const it = m.getItem(app.p, ref);
     if (!it) return;

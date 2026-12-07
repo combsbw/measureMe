@@ -6,7 +6,7 @@ import { openColorPicker } from './color.js';
 import { confirmModal, openCopySizes } from './sheets.js';
 import { spaceOfRef } from './lists.js';
 import { kids, progress, spaceName } from './listmodel.js';
-import { renderDevice, renderCircuit } from './elecui.js';
+import { renderDevice, renderCircuit, panelSection } from './elecui.js';
 import { isDevice } from './elec.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -128,7 +128,7 @@ function roomExtras(app, ref, r) {
   if (devs.length) {
     const n = (f) => devs.filter(f).length;
     const parts = [[n((o) => ['recept', 'gfi', 'usb', 'r240'].includes(o.dev)), 'receptacle', 'receptacles'], [n((o) => /switch/.test(o.dev)), 'switch box', 'switch boxes'], [n((o) => ['light', 'fanlight', 'vanity', 'exhaust', 'whf'].includes(o.dev)), 'light or fan', 'lights and fans'], [n((o) => ['register', 'return'].includes(o.dev)), 'vent', 'vents']].filter(([c]) => c).map(([c, one, many]) => `${c} ${c > 1 ? many : one}`);
-    h += `<div class="sec"><h3>Electrical<span>${devs.length}</span></h3><p class="note" style="margin-top:0">${parts.join(' · ')}</p><div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="elec-room" data-ref="${ref}">Show in the Electric view</button></div></div>`;
+    h += `<div class="sec"><h3>Electrical<span>${devs.length}</span></h3><p class="note" style="margin-top:0">${parts.join(' · ')}</p><div class="row-btns" style="margin-top:8px"><button class="btn small" data-a="elec-room" data-ref="${ref}">Show in the Electric view</button></div></div>` + panelSection(app, ref);
   }
   const walls = g.edges.filter((e) => e.type !== 'open');
   h += `<details class="sec"><summary class="note">Color each wall separately</summary>` + walls.map((e) =>
@@ -315,7 +315,7 @@ export function renderInspector(app, ref) {
   } else if (it.kind === 'ruler') {
     h += rulerSection(app, ref, it);
   } else {
-    if (it.kind === 'object') h += objectSection(app, ref, it);
+    if (it.kind === 'object') h += objectSection(app, ref, it) + panelSection(app, ref);
     if (it.kind === 'opening') h += coverSection(app, it);
     h += measureSection(app, ref, it);
   }

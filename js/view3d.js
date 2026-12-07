@@ -20,7 +20,7 @@ function softOutline(w, h, d, mat) {
 import * as m from './model.js';
 import { rulerPts, elevFrame, rulerBasis, planPoint, point3, heightOf, dist3 } from './ruler.js';
 import { fmtDim } from './measure.js';
-import { DEV, isLight, snapDevice } from './elec.js';
+import { DEV, isLight, snapDevice, deviceShown } from './elec.js';
 
 const col = (hex) => new THREE.Color(hex);
 // the floor-plan part of a 3D point (where it is, not how high)
@@ -330,7 +330,7 @@ export class View3D {
     for (const so of sc.objects) {
       const o = so.item;
       if (focus && o.room !== focus) continue;
-      if (o.dev && !p.settings.showDevices) continue;
+      if (o.dev && !deviceShown(p, o, { sel: app.sel })) continue;
       const x = drag && drag.id === o.id ? drag.x : o.x, y = drag && drag.id === o.id ? drag.y : o.y;
       const grp = new THREE.Group();
       grp.position.set(x, o.z || 0, y);

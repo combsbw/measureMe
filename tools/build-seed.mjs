@@ -372,6 +372,13 @@ if (existsSync(elecFile)) {
   if (res.skipped.length) console.warn('electrical skipped', res.skipped);
   project.meta.notes = (project.meta.notes || []).filter((n) => n.from !== '2026-12-06-electrical');
   console.log('electrical', res.applied.length, 'added');
+  // the follow-up fixes are already in the regenerated sheet: new installs start with both
+  const fixFile = new URL('../updates/2026-12-06-electrical-fixes.json', import.meta.url);
+  if (existsSync(fixFile)) {
+    const r2 = applyUpdate(project, JSON.parse(readFileSync(fixFile, 'utf8')));
+    project.meta.notes = (project.meta.notes || []).filter((n) => n.from !== '2026-12-06-electrical-fixes');
+    console.log('electrical fixes', r2.applied.length, 'applied,', r2.skipped.length, 'skipped');
+  }
 }
 
 /* ---------- sanity ---------- */

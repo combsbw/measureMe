@@ -5,7 +5,7 @@
 // circuit: { id: '24', kind: 'circuit', name, amps, volts, poles, gfci, afci, slot, note, confirmed }
 // device (an item): { ..., dev, circuit, mount: 'wall'|'ceiling'|'floor'|'ext'|'cabinet', va, gang, controls: [ids], verified }
 // ('cabinet': on the side of a cabinet or island; it keeps its place and turn when dragged)
-import { pointInPoly } from './model.js';
+import { pointInPoly, val, trimSpec, holesOnEdge, objBox } from './model.js';
 
 export const DEV = {
   // Receptacles carry no load of their own; va on one is what is planned to plug in there.
@@ -38,6 +38,83 @@ export const isLight = (dev) => ['light', 'fanlight', 'vanity', 'extlight', 'exh
 export const isSwitch = (dev) => dev === 'switch' || dev === 'switch3';
 export const isOutlet = (dev) => ['recept', 'gfi', 'usb', 'r240', 'heattape'].includes(dev);
 export const usesPower = (o) => isDevice(o) && !['register', 'return', 'panel'].includes(o.dev);
+// Lights, fans and anything on the ceiling: the "Lights" chip hides these and leaves receptacles,
+// switches and vents in view.
+export const isOverhead = (o) => isLight(o.dev) || (o.mount || (DEV[o.dev] || {}).mount) === 'ceiling';
+// Whether a device is drawn: the Electrical layer (or the Electric view), less lights when they are
+// turned off. A selected device always shows.
+export function deviceShown(p, o, { elec = false, sel = null } = {}) {
+  if (!isDevice(o)) return false;
+  if (sel && sel === 'ob:' + o.id) return true;
+  if (!elec && !p.settings.showDevices) return false;
+  return !(p.settings.showLights === false && isOverhead(o));
+}
+
+// Wall receptacles all sit at one height in this house: the bottom of the cover plate, in inches
+// above the floor. Until the owner sets it, it sits the plate's top an inch under the casing of the
+// usual (low) window sill.
+export function outletHeight(p) {
+  const s = p.settings && p.settings.outletZ;
+  if (typeof s === 'number' && s >= 0) return s;
+  const T = trimSpec(p);
+  const sills = (p.openings || []).filter((o) => o.type === 'window').map((o) => val(o.dims.sill)).filter((v) => v != null && v < 30);
+  if (!sills.length) return 12;
+  const count = new Map();
+  for (const v of sills) count.set(v, (count.get(v) || 0) + 1);
+  const sill = [...count].sort((a, b) => b[1] - a[1])[0][0];
+  return Math.max(0, Math.round((sill - T.cw - 1 - DEV.recept.h) * 4) / 4);
+}
+// The receptacles that follow that height: ordinary wall receptacles below counter height.
+export const isStandardOutlet = (o) => isDevice(o) && ['recept', 'gfi', 'usb'].includes(o.dev) && (o.mount || DEV[o.dev].mount) === 'wall' && (o.z || 0) < 24;
+
+// Slide a wall or outdoor device along its wall so it clears doors (any height) and windows (where
+// the heights overlap), casing included. sc: the derived scene. Returns { x, y, moved, past } where
+// past names the opening it was moved off. Pure; used when reading the drawing.
+export function clearOpenings(p, sc, o) {
+  const mount = o.mount || (DEV[o.dev] || {}).mount;
+  const T = trimSpec(p);
+  const M = sc.M, half = (o.w || 0) / 2, z0 = o.z || 0, z1 = z0 + (o.h || 0);
+  let line = null, holes = [];
+  if (mount === 'ext') {
+    const walls = [['back', [0, 0], [1, 0], M.L], ['right', [M.L, 0], [0, 1], M.D], ['front', [0, M.D], [1, 0], M.L], ['left', [0, 0], [0, 1], M.D]];
+    const dOff = (w) => (w[0] === 'back' ? Math.abs(o.y) : w[0] === 'front' ? Math.abs(o.y - M.D) : w[0] === 'left' ? Math.abs(o.x) : Math.abs(o.x - M.L));
+    const w = walls.slice().sort((a, b) => dOff(a) - dOff(b))[0];
+    line = { a: w[1], u: w[2], len: w[3] };
+    // outside: casing about 4 in around doors and windows
+    holes = sc.openings.filter((op) => op.wall === w[0]).map((op) => ({ t0: op.s, t1: op.e, z0: op.z0, z1: op.z1, kind: op.item.type, ref: op.ref, pad: 4 }));
+  } else if (mount === 'wall') {
+    const rr = sc.rooms.find((r) => r.item.id === o.room);
+    if (!rr) return { x: o.x, y: o.y, moved: false };
+    let best = null;
+    for (const e of rr.g.edges) {
+      if (e.type === 'open') continue;
+      const t = (o.x - e.a[0]) * e.u[0] + (o.y - e.a[1]) * e.u[1], dd = Math.abs((o.x - e.a[0]) * e.n[0] + (o.y - e.a[1]) * e.n[1]);
+      if (t < -1 || t > e.len + 1) continue;
+      if (!best || dd < best.dd) best = { e, dd };
+    }
+    if (!best || best.dd > 6) return { x: o.x, y: o.y, moved: false };
+    line = best.e;
+    holes = holesOnEdge(sc, best.e, M.ext).map((h) => Object.assign(h, { pad: T.cw }));
+  } else return { x: o.x, y: o.y, moved: false };
+  let t = (o.x - line.a[0]) * line.u[0] + (o.y - line.a[1]) * line.u[1];
+  const t00 = t;
+  let past = null;
+  for (let pass = 0; pass < 3; pass++) {
+    let hit = null;
+    for (const h of holes) {
+      const isDoor = h.kind !== 'window';
+      const zHit = isDoor || (z1 > h.z0 - h.pad - 0.5 && z0 < h.z1 + h.pad);
+      if (zHit && t + half > h.t0 - h.pad - 0.5 && t - half < h.t1 + h.pad + 0.5) { hit = h; break; }
+    }
+    if (!hit) break;
+    const left = hit.t0 - hit.pad - 1 - half, right = hit.t1 + hit.pad + 1 + half;
+    const canL = left >= half + 1, canR = right <= line.len - half - 1;
+    t = canL && (!canR || Math.abs(t - left) <= Math.abs(t - right)) ? left : right;
+    past = hit.ref;
+  }
+  const dt = t - t00;
+  return { x: o.x + line.u[0] * dt, y: o.y + line.u[1] * dt, moved: Math.abs(dt) > 0.01, past };
+}
 
 // A breaker's rating in VA; loads that run three hours or more (heat, water heater, lights left on)
 // should stay under 80% of it.
@@ -66,6 +143,82 @@ export function circuitColor(id) {
   if (!isFinite(n)) n = [...String(id)].reduce((s, ch) => s * 31 + ch.charCodeAt(0), 7);
   const hue = Math.round((Math.abs(n) * 137.508 + 20) % 360);
   return `hsl(${hue} ${n % 3 === 0 ? 62 : 72}% ${n % 2 ? 40 : 47}%)`;
+}
+
+/* ---------- the panel ---------- */
+// Panel options (p.settings.panel): spaces in the panel, what each breaker shows, and what a
+// selection lights up.
+export const PANEL_DEFAULTS = { spaces: 0, names: true, load: true, legs: true, room: false, wiring: true };
+export const panelOpts = (p) => Object.assign({}, PANEL_DEFAULTS, (p.settings && p.settings.panel) || {});
+export const polesOf = (c) => c.poles || ((c.volts || 120) >= 240 ? 2 : 1);
+const slotNum = (s) => { const n = parseInt(String(s ?? '').trim(), 10); return isFinite(n) && n > 0 ? n : null; };
+// Breaker positions: odd numbers down the left, even down the right; a 2-pole breaker takes its
+// position and the one below it (n and n + 2). A circuit sits at the slot set on it, else at its own
+// number when that is free, else in the first free space. at: id -> { slot, poles, auto }.
+export function panelLayout(p) {
+  const cs = sortedCircuits(p);
+  const at = new Map(), used = new Map();
+  const fits = (s, n) => { for (let i = 0; i < n; i++) if (used.has(s + 2 * i)) return false; return true; };
+  const put = (c, s, auto) => { const n = polesOf(c); for (let i = 0; i < n; i++) used.set(s + 2 * i, String(c.id)); at.set(String(c.id), { slot: s, poles: n, auto }); };
+  for (const c of cs) { const s = slotNum(c.slot); if (s && fits(s, polesOf(c))) put(c, s, false); }
+  for (const c of cs) if (!at.has(String(c.id))) { const s = slotNum(c.id); if (s && fits(s, polesOf(c))) put(c, s, true); }
+  for (const c of cs) if (!at.has(String(c.id))) { let s = 1; while (!fits(s, polesOf(c))) s++; put(c, s, true); }
+  const top = Math.max(0, ...used.keys());
+  const want = panelOpts(p).spaces;
+  let spaces = Math.max(want || 40, top);
+  spaces += spaces % 2;
+  return { at, used, spaces };
+}
+// Move a breaker to a position (swapping with a breaker of the same size that starts there).
+// Fixes every breaker where it is drawn first, so nothing else jumps. Returns false if it won't fit.
+export function moveBreaker(p, cid, slot) {
+  const L = panelLayout(p), me = L.at.get(String(cid));
+  if (!me) return false;
+  const need = [...Array(me.poles)].map((_, i) => slot + 2 * i);
+  if (need[need.length - 1] > L.spaces) return false;
+  const others = new Set(need.map((s) => L.used.get(s)).filter((x) => x && x !== String(cid)));
+  let swap = null;
+  if (others.size > 1) return false;
+  if (others.size === 1) {
+    const oid = [...others][0], o = L.at.get(oid);
+    if (o.slot !== slot || o.poles !== me.poles) return false;
+    swap = oid;
+  }
+  for (const c of p.circuits || []) { const a = L.at.get(String(c.id)); if (a) c.slot = slotLabel(a.slot, a.poles); }
+  const c = circuitById(p, cid);
+  c.slot = slotLabel(slot, me.poles);
+  if (swap) circuitById(p, swap).slot = slotLabel(me.slot, me.poles);
+  return true;
+}
+export const slotLabel = (s, poles) => (poles > 1 ? `${s}/${s + 2 * (poles - 1)}` : String(s));
+
+// The circuits tied to a selection, with why: a device's own circuit, the circuits of the lights a
+// switch runs (or the switch that runs a light), the receptacles behind an item, a room's devices,
+// and with opts.room everything in the same room. Map id -> reason.
+export function relatedCircuits(p, ref, opts = panelOpts(p)) {
+  const out = new Map();
+  const add = (cid, why) => { if (cid && !out.has(String(cid))) out.set(String(cid), why); };
+  if (!ref) return out;
+  const devs = (p.objects || []).filter(isDevice);
+  if (ref.startsWith('ci:')) { add(ref.slice(3), 'selected'); return out; }
+  if (ref.startsWith('rm:')) { for (const o of devs) if (o.room === ref.slice(3)) add(o.circuit, 'in this room'); return out; }
+  if (!ref.startsWith('ob:')) return out;
+  const o = (p.objects || []).find((x) => x.id === ref.slice(3));
+  if (!o) return out;
+  if (isDevice(o)) {
+    if (o.dev === 'panel') return out;
+    add(o.circuit, 'its circuit');
+    if (opts.legs) {
+      if (isSwitch(o.dev)) for (const id of o.controls || []) { const l = devs.find((d) => d.id === id); if (l) add(l.circuit, 'lights it switches'); }
+      if (isLight(o.dev)) for (const s of devs) if (isSwitch(s.dev) && (s.controls || []).includes(o.id)) add(s.circuit, 'its switch');
+    }
+  } else {
+    // an appliance or piece of furniture: receptacles and connections behind or beside it
+    const b = objBox(o), g = 12;
+    for (const d of devs) if (usesPower(d) && !isOverhead(d) && d.x >= b[0] - g && d.x <= b[2] + g && d.y >= b[1] - g && d.y <= b[3] + g) add(d.circuit, 'behind or beside it');
+  }
+  if (opts.room && o.room) for (const d of devs) if (d.room === o.room) add(d.circuit, 'same room');
+  return out;
 }
 
 /* ---------- wire, distance and voltage drop ---------- */

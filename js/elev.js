@@ -2,7 +2,7 @@
 // World units are inches; screen y is -z.
 import * as m from './model.js';
 import { plateSvg } from './elecdraw.js';
-import { DEV } from './elec.js';
+import { DEV, deviceShown } from './elec.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
 import { palette, dimChain, dimState } from './plan.js';
@@ -112,10 +112,11 @@ export function drawElev(app, s, pal) {
       else h += `<g data-ref="${st.ref}">${rect(x0, -fh, x1, top, `fill="${col}" stroke="${sel === st.ref ? pal.sel : pal.faint}" stroke-width="${1.4 * k}"`)}</g>`;
     }
     // outdoor lights and receptacles on this face (Electrical layer)
-    if (p.settings.showDevices) {
+    {
       for (const so of sc.objects) {
         const o = so.item;
         if (!o.dev || (o.mount || DEV[o.dev].mount) !== 'ext') continue;
+        if (!deviceShown(p, o, { sel })) continue;
         const face = o.y <= 0.5 ? 'back' : o.y >= M.D - 0.5 ? 'front' : o.x <= 0.5 ? 'left' : o.x >= M.L - 0.5 ? 'right' : null;
         if (face !== w) continue;
         const t = w === 'back' || w === 'front' ? o.x : o.y, cx = X(t);
@@ -206,7 +207,7 @@ export function drawElev(app, s, pal) {
     const ds2 = so.corners.map((c) => (c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
     if (o.dev) {
       // Electrical layer: plates on this wall face, and vents in the floor along it
-      if (!p.settings.showDevices) continue;
+      if (!deviceShown(p, o, { sel })) continue;
       const mount = o.mount || DEV[o.dev].mount;
       const dc = (o.x - e.a[0]) * e.n[0] + (o.y - e.a[1]) * e.n[1];
       if (mount === 'wall' ? dc < -0.5 || dc > 6 : mount === 'floor' ? dc < 0 || dc > 30 : true) continue;

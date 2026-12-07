@@ -6,7 +6,7 @@
 //   node tools/electrical.mjs        (writes the update and prints a summary)
 import fs from 'node:fs';
 import * as m from '../js/model.js';
-import { DEV, deviceInit, faceRot, guessControls } from '../js/elec.js';
+import { DEV, deviceInit, faceRot, guessControls, outletHeight, clearOpenings } from '../js/elec.js';
 
 const p = m.migrate(JSON.parse(fs.readFileSync(new URL('../data/seed.json', import.meta.url))));
 const BOX0 = [100, 504, 907, 1310];
@@ -49,7 +49,10 @@ const C = [
   [0, 545, 770, 'smoke', '27'],
   [0, 215, 957, 'register', ''], [0, 515, 950, 'register', ''],
   // ---- kitchen
-  [1, 185, 95, 'gfi', '6'], [1, 300, 97, 'gfi', '6'], [1, 365, 97, 'gfi', '6'],
+  // counter receptacles: the sheet draws two under the sink window, where the sill (38 in) leaves no
+  // room above a 36 in counter. One goes left of the window; the one at its right edge stands for the
+  // right side (the next one, in the dining room, is already there).
+  [1, 185, 95, 'gfi', '6'], [1, 365, 97, 'gfi', '6'],
   [1, 255, 112, 'light', '3', { name: 'Light over sink' }],
   [1, 200, 118, 'jbox', '11', { name: 'Dishwasher connection (option)', va: 1500 }],
   [1, 275, 80, 'jbox', '3', { room: 'kit', z: 12,  name: 'Disposal connection (option)', va: 800, note: 'Drawn as OPT GD on circuit 3; a disposal usually has its own circuit or shares the dishwasher circuit. Check at the panel.' }],
@@ -145,6 +148,9 @@ const CIRCUITS = [
 ];
 
 const M = m.houseM(p);
+const sc = m.derive(p);
+// wall receptacles all sit at one height, just under the window casing (owner, Dec 2026)
+const OUTLET_Z = outletHeight(p);
 const geoms = new Map(p.rooms.map((r) => [r.id, m.roomGeom(p, r, M)]));
 const roomH = (r) => { const d = r && r.dims && r.dims.h; return d ? (d.val != null ? d.val : d.plan) : 96; };
 const rnd = (v) => Math.round(v * 4) / 4;
@@ -180,6 +186,7 @@ for (const [s, cx, cy, dev, circuit, ex = {}] of C) {
   if (ex.name) it.name = ex.name;
   if (ex.va != null) it.va = ex.va;
   if (ex.note) it.note = ex.note;
+  if (dev === 'recept' && mount === 'wall') it.z = OUTLET_Z;
   if (ex.z != null) it.z = ex.z;
   if (mount === 'ext') {
     const L = M.L, D = M.D;
@@ -192,6 +199,24 @@ for (const [s, cx, cy, dev, circuit, ex = {}] of C) {
     it.rot = faceRot(b.n);
     if (dev === 'gfi') it.z = ex.z != null ? ex.z : 18;
     it.room = null;
+    // outdoor lights: one each side of the door they light, clear of its trim
+    if (dev === 'extlight') {
+      const wall = b.n[1] < 0 ? 'back' : b.n[0] > 0 ? 'right' : b.n[1] > 0 ? 'front' : 'left';
+      const along = wall === 'back' || wall === 'front' ? 0 : 1;
+      const t = along ? y : x;
+      const door = sc.openings.filter((op) => op.wall === wall && op.item.type !== 'window')
+        .sort((a, c) => Math.abs((a.s + a.e) / 2 - t) - Math.abs((c.s + c.e) / 2 - t))[0];
+      if (door && Math.abs((door.s + door.e) / 2 - t) < 90) {
+        const first = t < (door.s + door.e) / 2;
+        let nt = first ? door.s - 4 - 1 - it.w / 2 : door.e + 4 + 1 + it.w / 2;
+        // a window close beside the door: center the light on the siding between their trims
+        const others = sc.openings.filter((op) => op.wall === door.wall && op !== door);
+        const nb = first ? others.filter((op) => op.e <= door.s).sort((a, c) => c.e - a.e)[0] : others.filter((op) => op.s >= door.e).sort((a, c) => a.s - c.s)[0];
+        if (nb && (first ? nb.e + 4 + 1 + it.w / 2 > nt : nb.s - 4 - 1 - it.w / 2 < nt)) nt = first ? (nb.e + door.s) / 2 : (door.e + nb.s) / 2;
+        if (along) y = nt; else x = nt;
+        it.note = `Beside the ${door.item.name.toLowerCase()} (${door.item.id}), ${t < (door.s + door.e) / 2 ? 'first' : 'second'} side.`;
+      }
+    }
   } else if (ex.island && island) {
     // on the end of the island facing out
     const left = x < island.x;
@@ -224,6 +249,12 @@ for (const [s, cx, cy, dev, circuit, ex = {}] of C) {
     if (room) { const b = nearestOnSegs([x, y], geoms.get(room.id).edges.filter((e) => e.type !== 'open')); it.rot = faceRot(b.n); }
   }
   it.x = rnd(x); it.y = rnd(y);
+  // nothing drawn in a doorway or across a window: slide it along the wall past the casing
+  // (outdoor lights are placed by their door above; return grilles sit in the louvered furnace door)
+  if ((it.mount === 'wall' || it.mount === 'ext') && dev !== 'extlight' && dev !== 'return') {
+    const c = clearOpenings(p, sc, it);
+    if (c.moved) { notes.push(`moved ${dev} ${s}/${cx},${cy} ${Math.hypot(c.x - it.x, c.y - it.y).toFixed(1)} in off ${c.past}`); it.x = rnd(c.x); it.y = rnd(c.y); }
+  }
   // the sheet's halves overlap between crops: drop a repeat of the same device
   if (out.some((o) => o.dev === dev && o.circuit === circuit && Math.hypot(o.x - it.x, o.y - it.y) < 9)) { notes.push(`repeat ${dev} ${circuit} at ${s}/${cx},${cy}`); continue; }
   const key = `${it.room || 'ext'}-${dev}`;

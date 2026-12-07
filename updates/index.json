@@ -12,7 +12,14 @@
       "file": "2026-12-06-electrical.json",
       "title": "Electrical plan: outlets, switches, lights, registers and circuits",
       "date": "2026-12-06",
-      "summary": "161 devices and vents from the factory electrical sheet, and 23 circuits, for the new Electric view and the Electrical layer"
+      "summary": "160 devices and vents from the factory electrical sheet, and 23 circuits, for the new Electric view and the Electrical layer"
+    },
+    {
+      "id": "2026-12-06-electrical-fixes",
+      "file": "2026-12-06-electrical-fixes.json",
+      "title": "Electrical: outlet height, outdoor lights and window clearances",
+      "date": "2026-12-06",
+      "summary": "Wall receptacles just under the windows, outdoor lights either side of each door, devices moved clear of doors and windows"
     }
   ]
 }

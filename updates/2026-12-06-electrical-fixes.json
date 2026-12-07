@@ -1,0 +1,607 @@
+{
+ "schema": "measureme-update/1",
+ "id": "2026-12-06-electrical-fixes",
+ "title": "Electrical: outlet height, outdoor lights and window clearances",
+ "summary": "Wall receptacles just under the windows, outdoor lights either side of each door, 21 devices moved clear of doors and windows",
+ "date": "2026-12-06",
+ "ops": [
+  {
+   "op": "update",
+   "ref": "ob:el-hp-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-kit-switch-1",
+   "set": {
+    "y": 177,
+    "x": 195.25
+   },
+   "when": {
+    "y": 173,
+    "x": 195.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-recept-3",
+   "set": {
+    "y": 228.25,
+    "z": 8.5,
+    "x": 6.75
+   },
+   "when": {
+    "y": 230.5,
+    "z": 16,
+    "x": 6.75
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-recept-4",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-recept-5",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-pbr-switch3-2",
+   "set": {
+    "y": 309,
+    "x": 6.75
+   },
+   "when": {
+    "y": 307.75,
+    "x": 6.75
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-1",
+   "set": {
+    "y": 226.5,
+    "note": "Beside the primary bedroom slider (L3), first side.",
+    "x": -2
+   },
+   "when": {
+    "y": 226,
+    "note": "",
+    "x": -2
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-2",
+   "set": {
+    "y": 310.75,
+    "note": "Beside the primary bedroom slider (L3), second side.",
+    "x": -2
+   },
+   "when": {
+    "y": 309.5,
+    "note": "",
+    "x": -2
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-gfi-1",
+   "set": {
+    "y": 311,
+    "x": -0.25
+   },
+   "when": {
+    "y": 308.5,
+    "x": -0.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-kit-gfi-1",
+   "set": {
+    "x": 266.25,
+    "y": 6.75
+   },
+   "when": {
+    "x": 294.5,
+    "y": 6.75
+   }
+  },
+  {
+   "op": "remove",
+   "ref": "ob:el-kit-gfi-2"
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-din-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-din-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-din-recept-3",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-3",
+   "set": {
+    "x": 398,
+    "note": "Beside the dining slider (B4), first side.",
+    "y": -2
+   },
+   "when": {
+    "x": 409.75,
+    "note": "",
+    "y": -2
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-4",
+   "set": {
+    "x": 486,
+    "note": "Beside the dining slider (B4), second side.",
+    "y": -2
+   },
+   "when": {
+    "x": 497.75,
+    "note": "",
+    "y": -2
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-liv-recept-1",
+   "set": {
+    "y": 218.5,
+    "z": 8.5,
+    "x": 206.25
+   },
+   "when": {
+    "y": 188.25,
+    "z": 16,
+    "x": 206.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-liv-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-liv-recept-3",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-liv-recept-4",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ent-switch-1",
+   "set": {
+    "x": 392.5,
+    "y": 353.25
+   },
+   "when": {
+    "x": 393,
+    "y": 353.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-5",
+   "set": {
+    "x": 390.5,
+    "note": "Beside the front door (F7), first side.",
+    "y": 362
+   },
+   "when": {
+    "x": 388,
+    "note": "",
+    "y": 362
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-6",
+   "set": {
+    "x": 442.5,
+    "note": "Beside the front door (F7), second side.",
+    "y": 362
+   },
+   "when": {
+    "x": 451,
+    "note": "",
+    "y": 362
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-den-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-den-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-den-recept-3",
+   "set": {
+    "y": 269.75,
+    "z": 8.5,
+    "x": 441.25
+   },
+   "when": {
+    "y": 271.75,
+    "z": 16,
+    "x": 441.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-den-recept-4",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-den-recept-5",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-recept-2",
+   "set": {
+    "y": 33.75,
+    "z": 8.5,
+    "x": 512.25
+   },
+   "when": {
+    "y": 36,
+    "z": 16,
+    "x": 512.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-recept-3",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-switch3-1",
+   "set": {
+    "y": 33.75,
+    "x": 512.25
+   },
+   "when": {
+    "y": 45.75,
+    "x": 512.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-recept-4",
+   "set": {
+    "x": 594.5,
+    "z": 8.5,
+    "y": 141.75
+   },
+   "when": {
+    "x": 593.75,
+    "z": 16,
+    "y": 141.75
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b3-recept-5",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-hall-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b2a-switch-1",
+   "set": {
+    "x": 654,
+    "y": 117.75
+   },
+   "when": {
+    "x": 665.5,
+    "y": 117.75
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ut-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ut-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-7",
+   "set": {
+    "y": 7.5,
+    "note": "Beside the back door (R1), first side.",
+    "x": 914
+   },
+   "when": {
+    "y": 16.25,
+    "note": "",
+    "x": 914
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-ext-extlight-8",
+   "set": {
+    "y": 57.5,
+    "note": "Beside the back door (R1), second side.",
+    "x": 914
+   },
+   "when": {
+    "y": 66.25,
+    "note": "",
+    "x": 914
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-1",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-3",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-4",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-5",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-6",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-fam-recept-7",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b2-recept-1",
+   "set": {
+    "y": 261.25,
+    "z": 8.5,
+    "x": 600.25
+   },
+   "when": {
+    "y": 270.5,
+    "z": 16,
+    "x": 600.25
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b2-recept-2",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b2-recept-3",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "update",
+   "ref": "ob:el-b2-recept-4",
+   "set": {
+    "z": 8.5
+   },
+   "when": {
+    "z": 16
+   }
+  },
+  {
+   "op": "note",
+   "text": "Electrical placement fixes: 37 wall receptacles lowered to sit just under the window casing, 21 devices slid along their wall out of doorways and windows, outdoor lights set either side of each door, and the second counter receptacle under the sink window removed. Anything you moved or changed yourself was kept."
+  }
+ ]
+}

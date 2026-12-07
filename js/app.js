@@ -14,7 +14,7 @@ import { initLists, openLists, closeLists, listsOpen, refreshLists } from './lis
 import { gcMedia } from './media.js';
 import { mediaIds } from './listmodel.js';
 import { renderElecHome, bindElec, openAddDevice } from './elecui.js';
-import { isDevice, devicesOn, sortedCircuits, circuitColor } from './elec.js';
+import { isDevice, devicesOn, sortedCircuits, circuitColor, usesPower } from './elec.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -103,6 +103,18 @@ function refBox(ref) {
 }
 app.select = (ref, opts = {}) => {
   if (ref && !m.getItem(app.p, ref)) ref = null;
+  // adding items to a circuit: a tap on a device puts it on the circuit, or takes it off
+  if (app.ui.ckPick && ref && ref.startsWith('ob:') && app.sel === 'ci:' + app.ui.ckPick) {
+    const o = m.getItem(app.p, ref), cid = app.ui.ckPick;
+    if (o && usesPower(o)) {
+      const off = String(o.circuit || '') === cid;
+      app.commit(off ? `Take off circuit ${cid}` : `Put on circuit ${cid}`, (pp) => { m.getItem(pp, ref).circuit = off ? '' : cid; });
+      app.toast(`${o.name} ${off ? 'taken off' : 'put on'} circuit ${cid}`);
+      return;
+    }
+  }
+  if (app.ui.ckPick && ref !== 'ci:' + app.ui.ckPick) app.ui.ckPick = null;
+  if (app.ui.epMove && ref) { app.ui.epMove = false; app.ui.epPick = null; }
   // a device just added pins itself once it is placed and something else is picked
   if (app.sel && app.sel !== ref && app.sel.startsWith('ob:')) {
     const prev = m.getItem(app.p, app.sel);
@@ -520,7 +532,9 @@ function renderCtx() {
   const room = app.room && p.rooms.find((r) => r.id === app.room);
   if (room) h += `<button class="chip back" data-c="unfocus">${ICON.back}House</button><span class="chip crumb">${esc(room.name)}</span><span class="ctx-sep"></span>`;
   const rulersChip = `<button class="chip" data-c="rulers" aria-pressed="${p.settings.showRulers !== false}">Rulers</button>`;
-  const elecChip = `<button class="chip" data-c="devices" aria-pressed="${!!p.settings.showDevices}">Electrical</button>`;
+  // Lights: hide lights, fans and ceiling devices and keep receptacles, switches and vents
+  const lightsChip = `<button class="chip" data-c="lights" aria-pressed="${p.settings.showLights !== false}">Lights</button>`;
+  const elecChip = `<button class="chip" data-c="devices" aria-pressed="${!!p.settings.showDevices}">Electrical</button>` + (p.settings.showDevices ? lightsChip : '');
   const onStyle = 'style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600"';
   const pk = app.rulerPick && m.getItem(p, 'ru:' + app.rulerPick.id);
   if (pk) {
@@ -542,12 +556,15 @@ function renderCtx() {
     }
     h += '<span class="ctx-sep"></span>';
   }
+  if (app.view === 'elec' && app.ui.ckPick && app.sel === 'ci:' + app.ui.ckPick) {
+    h += `<span class="chip" ${onStyle}>Tap items to put them on circuit ${esc(app.ui.ckPick)} or take them off</span><button class="chip" data-c="ck-done">Done</button><span class="ctx-sep"></span>`;
+  }
   if (app.view === 'elec') {
     // trace one circuit at a time; the chips are the panel schedule in short
     const cur = app.sel && app.sel.startsWith('ci:') ? app.sel.slice(3) : null;
     h += `<button class="chip" data-c="ckt" data-v="" aria-pressed="${!cur}">All circuits</button>`;
     h += sortedCircuits(p).map((c) => `<button class="chip ckt-chip" data-c="ckt" data-v="${esc(c.id)}" aria-pressed="${cur === String(c.id)}" title="${esc(c.name)}"><i class="cdot" style="background:${circuitColor(c.id)}"></i>${esc(c.id)}</button>`).join('');
-    h += `<span class="ctx-sep"></span><button class="chip" data-c="links" aria-pressed="${app.ui.elecLinks !== false}">Switch legs</button><button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
+    h += `<span class="ctx-sep"></span>`+ lightsChip + `<button class="chip" data-c="links" aria-pressed="${app.ui.elecLinks !== false}">Switch legs</button><button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
   } else if (app.view === 'plan') {
     h += `<button class="chip" data-c="color" data-v="status" aria-pressed="${app.ui.color === 'status'}">Status</button><button class="chip" data-c="color" data-v="finish" aria-pressed="${app.ui.color === 'finish'}">Colors</button>`;
     h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + elecChip + rulersChip;
@@ -692,6 +709,8 @@ async function boot() {
     else if (c === 'draft-cancel') app.cancelDraft();
     else if (c === 'ckt') { if (v) app.select('ci:' + v, { fit: false }); else app.select(null); }
     else if (c === 'links') { app.ui.elecLinks = app.ui.elecLinks === false; app.render(); }
+    else if (c === 'ck-done') { app.ui.ckPick = null; app.render(); }
+    else if (c === 'lights') app.commit(app.p.settings.showLights !== false ? 'Hide lights' : 'Show lights', (pp) => { pp.settings.showLights = pp.settings.showLights === false; });
     else if (c === 'devices') app.commit(app.p.settings.showDevices ? 'Hide electrical' : 'Show electrical', (pp) => { pp.settings.showDevices = !pp.settings.showDevices; });
     else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
     else if (c === 'tool-off') app.setTool(null);

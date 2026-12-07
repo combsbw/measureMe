@@ -131,7 +131,9 @@ export function applyUpdate(p, u) {
           if (held.length) skip(`${it.name || it.id}: kept its shape (${held.join(', ')}) because it has measurements`);
           // "when": change a field only if it still has the value the update expects (the owner has not changed it)
           const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-          const kept = Object.keys(o.when || {}).filter((k) => k in (o.set || {}) && !same(it[k], o.when[k]));
+          // already as the update has it (an earlier update brought it there): nothing to do
+          if (Object.keys(o.set || {}).length && Object.entries(o.set).every(([k, v]) => same(it[k], v))) continue;
+          const kept = Object.keys(o.when || {}).filter((k) => k in (o.set || {}) && !same(it[k], o.when[k]) && !same(it[k], o.set[k]));
           if (kept.includes('x') !== kept.includes('y') && 'x' in (o.set || {}) && 'y' in (o.set || {})) kept.push(kept.includes('x') ? 'y' : 'x');
           if (kept.length) { skip(`${it.name || it.id}: kept your ${kept.includes('x') ? 'position' : ''}${kept.filter((k) => k !== 'x' && k !== 'y').map((k, n) => (n || kept.includes('x') ? ', ' : '') + k).join('')}`); held.push(...kept); }
           for (const [k, v] of Object.entries(o.set || {})) {

@@ -107,6 +107,9 @@ Outlets, switches, lights, fans, alarms, the panel, appliance connections, the t
   "gfci": false, "afci": true, "slot": "", "note": "", "confirmed": false }
 ```
 - `id` is the number on the panel (a string). `confirmed: true` means the owner checked it at the panel; an update's `update` and `add` with `replace` leave a confirmed circuit alone unless `force`.
+- `slot`: the breaker's position in the panel, `"7"`, or `"14/16"` for a 2-pole breaker (positions count odd down the left, even down the right; a 2-pole takes n and n + 2). Empty: the panel drawing puts it at its own number when that is free, else in the first free space. Moving a breaker in the app writes every breaker's slot.
+
+Electrical settings in `settings`: `showDevices` (the Electrical layer in Plan, Elevation and 3D), `showLights` (default on; off hides lights, fans and ceiling devices and keeps receptacles, switches and vents), `serviceAmps` (default 200), `outletZ` (bottom of the cover plate of every ordinary wall receptacle, inches; until set, an inch under the window casing of the usual low sill), and `panel`: `{ spaces, names, load, legs, room, wiring }` (spaces in the panel, 0 for automatic; circuit names and load bars on the breakers; what a picked item lights up besides its own circuit: switch legs, everything in its room; and whether the wiring of those circuits is drawn on the plan).
 
 ### rulers (rulers and spans drawn on the plan, an elevation or in 3D)
 ```json
@@ -208,7 +211,7 @@ An update is a JSON file in `updates/`, listed in `updates/index.json`. The app 
 |---|---|---|
 | `add` | `collection`, `item`, `replace?` | Add to `objects`, `openings`, `structures`, `rooms`, `finishes`, `rulers`, `circuits` or `lists`. A list line needs `text`, a link or an image; `id` is optional, `space` defaults to `house`, `parent` nests it under a line (in the update or already on the device), `after` places it after a sibling. A line whose id already exists is skipped. Dims may be plain numbers (taken as plan values). Skips an existing id unless `replace`. `replace` is skipped for anything with measurements, and keeps the owner's colors when the item does not set them. |
 | `addFeature` | `room`, `item` | Add an interior door or opening to a room edge. |
-| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`, `pinned`). List lines take `li:<id>` (for example `set: { "done": true }`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together). A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
+| `update` | `ref`, `set`, `when?` | Shallow-merge fields (not `id`, `kind`, `dims`, `locked`, `pinned`). List lines take `li:<id>` (for example `set: { "done": true }`). With `when`, a field in `set` changes only if it still holds the value in `when` (so names, colors and positions the owner changed are kept; `x` and `y` go together); an item that already has every value in `set` is passed over quietly. A room's `anchor`/`edges`, an opening's `wall` and an interior door's `edge` are kept on anything that has measurements. Room `edges` keep each wall's own color. |
 | `setPlan` | `ref`, `key`, `plan` | Change a plan value. Measured values stay. |
 | `measure` | `ref`, `key`, `val`, `note?`, `force?` | Record a field measurement. Skipped if already measured unless `force`. Use only for numbers the owner measured. |
 | `remove` | `ref`, `force?` | Remove an item (`li:<id>` removes a line with its steps). Skipped if it has measurements or is locked unless `force`. |
@@ -231,7 +234,7 @@ node tools/validate-update.mjs updates/2026-12-06-production-drawings.json --bas
 ```
 Add the update's id to `appliedUpdates` in the builder, so new installs that already have it are not offered it.
 
-The electrical plan works the same way from its own source: `tools/electrical.mjs` holds the readings of the factory electrical sheet (each device's spot on the drawing, type and circuit number) and the circuit list, moves wall devices onto their wall faces, guesses switch legs, and writes `updates/2026-12-06-electrical.json`. `tools/build-seed.mjs` applies that update to the starting plan, so new installs have it and projects in use are offered it as a design update.
+The electrical plan works the same way from its own source: `tools/electrical.mjs` holds the readings of the factory electrical sheet (each device's spot on the drawing, type and circuit number) and the circuit list, moves wall devices onto their wall faces, guesses switch legs, keeps wall devices out of doorways and clear of windows, puts the outdoor lights one each side of each outside door, sets ordinary receptacles to the one house height under the windows, and writes `updates/2026-12-06-electrical.json`. `updates/2026-12-06-electrical-fixes.json` brings projects that applied the first version of that sheet up to the same placements (with `when`, so anything the owner moved is kept). `tools/build-seed.mjs` applies that update to the starting plan, so new installs have it and projects in use are offered it as a design update.
 
 ### Examples
 
