@@ -9,6 +9,7 @@ import { planPoint, snapPlan, snapElev, rulerEnds, rulerPts, elevFrame, refreshR
 import { measureGuide } from '../js/guide.js';
 import { mergeProject, undoMerge, mergeListLines, receiptCount } from '../js/merge.js';
 import * as E from '../js/elec.js';
+import * as G from '../js/tour.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -805,6 +806,17 @@ t('electrical: the panel lays out breakers, moves them, and lights up what an it
   const withRoom = E.relatedCircuits(p, 'ob:el-pbr-recept-1', Object.assign(E.panelOpts(p), { room: true }));
   assert.ok(withRoom.has('5'));
   assert.equal(E.relatedCircuits(p, 'ob:el-pbr-recept-1').has('5'), false);
+});
+t('guide: every step has a picture, lines that match its callouts, and no broken numbers', () => {
+  const steps = G.tourSteps();
+  assert.ok(steps.length >= 15);
+  for (const s of steps) {
+    const svg = G.tourArt(s.art);
+    assert.ok(/^<svg/.test(svg) && !/NaN|undefined/.test(svg), s.art);
+    const nums = new Set([...svg.matchAll(/class="t-accink"[^>]*>(\d)</g)].map((x) => x[1]));
+    for (const [k] of s.lines) if (k) assert.ok(nums.has(k), `${s.title}: callout ${k} is in the picture`);
+    assert.equal(nums.size, s.lines.filter(([k]) => k).length, `${s.title}: every callout has a line`);
+  }
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

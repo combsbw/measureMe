@@ -14,7 +14,7 @@ import { mergeProject, mergeListLines, undoMerge, receiptText, receiptCount, new
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.8.0';
+export const APP_VERSION = '1.9.0';
 
 export function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -97,6 +97,7 @@ export function openMenu(app) {
     ['updates', 'Design updates', 'Changes pushed to the project repo'],
     ['snaps', 'Snapshots', 'Restore an earlier version'],
     ['settings', 'Settings', 'Tolerance, snapping, theme'],
+    ['guide', 'Guide', 'How measureMe works, with pictures'],
     ['about', 'About measureMe', `Version ${APP_VERSION}`],
   ];
   const w = sheet(app.p.name, esc(app.p.meta.model || ''), items.map(([k, l, s]) => `<button class="list-item" data-k="${k}"><span></span><span>${esc(l)}<small>${esc(s)}</small></span>${CHEV}</button>`).join(''), 'Menu');
@@ -108,6 +109,7 @@ export function openMenu(app) {
       next: () => app.measureNext(), verify: () => openVerifyList(app), finishes: () => openFinishes(app), photos: () => openPhotos(app),
       lists: () => app.openLists(), add: () => openAddItem(app), elec: () => { app.sel = null; app.setView('elec'); }, rulers: () => openRulers(app), png: () => exportPNG(app), json: () => exportJSON(app), import: () => importFile(app), imports: () => openImports(app),
       updates: () => checkUpdates(app, false), snaps: () => openSnaps(app), settings: () => openSettings(app), about: () => openAbout(app),
+      guide: () => import('./tour.js').then((t) => t.openTour(app)),
     })[b.dataset.k]();
   });
 }
