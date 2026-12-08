@@ -28,7 +28,20 @@ Every measurable value is a dim:
 
 - `plan` is the estimate from drawings. `val` is the field measurement (null = **unverified**). `at` is when it was measured. `hist` keeps earlier values.
 - Views use `val` when present, else `plan`. So entering a measurement moves things at true scale everywhere.
-- An item is **locked** (`locked: true`) when the owner confirms all its required dims. Updates never change a locked item.
+- An item is **locked** (`locked: true`) when the owner chooses to protect its measurements. Updates never change a locked item.
+- Worked out, not taped: `p0` keeps the original plan value while `plan` follows another measurement, and `from` names it (`"house"` for the house ceiling, or the id of a same-size window). Clearing that measurement puts `p0` back. `how: "base"` marks a room size taped on the floor between baseboards; `val` is still wall to wall (2 × `baseT` added) and `note` says what was typed.
+
+## Key measurements
+
+The app needs only a short list of tape measurements ("key" slots, `req: true`); everything else is worked out from them and the plan, and stays optional:
+- the house ceiling height (`house.dims.ceilH`), once; rooms whose planned height matches follow it;
+- each room's spans (below): its length and width, wall to wall, about 2 per room; closets and other small spaces get optional ones;
+- one window of each size: its `width` and `sill` (low windows only), and the `width` of one sliding door of each size; the others of that size (`group`) follow it;
+- key built-in positions (`objects[].key`, for example the kitchen island's `offB`).
+
+**Spans** live on rooms: `room.spans = [{ key, axis: "x" | "y", a: [roomId, edge], b: [roomId, edge], at, req, label, hint }]` with the value in `room.dims[key]`. `a` and `b` are two parallel walls (any rooms: across an open plan the far wall can be another room's), `at` is where the tape runs on the other axis, in plan inches. The plan value is kept equal to the drawn distance. The starting list for this house is `js/keyplan.js`; rooms not listed there get theirs picked from their own walls.
+
+**The warp.** Measured spans stretch the plan along each axis: `p.warp = { x: [[planX, x], ...], y: [...] }` is a piecewise-linear map whose knots are the walls measured spans touch (plus the outside faces). It is a least-squares fit: measured spans hold, each stretch between knots changes as little as it can in proportion to its length, the outside walls keep their thickness, and the house keeps its outside size unless the house walls are measured. Room outlines (and so walls, interior doors and everything drawn from them) go through it; objects and loose ruler points are moved through it whenever it changes, so items keep their place between walls. `refreshDerived(p)` recomputes it, the same-size groups, the ceilings and trim sizes; it runs on load and after every measurement.
 
 ## Refs
 
@@ -37,7 +50,7 @@ Items are addressed by ref strings: `house`, `op:<id>` (exterior opening), `st:<
 ## Collections
 
 ### house
-`dims`: `back`, `right`, `front`, `left` (outside lengths, the only ones required to lock the house), `sqA`…`sqD` (6-8-10 corner square checks: mark 8' along the back or front wall and 6' along the end wall from that corner, and the marks should be 10' apart), `diagAC`, `diagBD` (optional full diagonals, rarely possible over a set house), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
+`dims`: `ceilH` (the ceiling height, a key measurement), `back`, `right`, `front`, `left` (outside lengths, optional), `sqA`…`sqD` (6-8-10 corner square checks: mark 8' along the back or front wall and 6' along the end wall from that corner, and the marks should be 10' apart), `diagAC`, `diagBD` (optional full diagonals, rarely possible over a set house), `floorH` (grade to floor), `wallH` (floor to eave), `extWall`.
 Interior trim, used everywhere: `caseW` (flat casing at the sides of windows and doors, and under windows, 2"), `caseHead` (head casing, 3 1/2"), `caseT` (casing thickness, 1/2"), `baseH` (flat baseboard height, 3 1/2"), `baseT` (baseboard thickness, 1/2"). Room wall views and 3D draw the casings and baseboards from these, covering sizes follow them, and loose furniture snaps to the baseboard face.
 `roof`: `{ pitch, eave, overhang }`. `entry`: front accent gable on door `F7`, centered on `center` (inches from corner D, the dormer centerline 415 1/4) when given. `finish`: `body`, `trim`, `accent`, `roof`, `skirting`, `lights`.
 
@@ -47,7 +60,8 @@ Interior trim, used everywhere: `caseW` (flat casing at the sides of windows and
   "dims": { "fromA": {...}, "width": {...}, "fromB": {...}, "height": {...}, "sill": {...}, "inW": {...}, "inH": {...} },
   "finish": { "door": "f:extdoor", "frame": "f:winframe", "glass": "f:glass", "trim": "f:trimint" } }
 ```
-`fromA` = wall's first corner to the near edge, `fromB` = second corner to the far edge (corners per wall: back A→B, right B→C, front D→C, left A→D). Lock-in needs fromA + width + fromB (they must add up to the wall) plus height (and sill for windows).
+`fromA` = wall's first corner to the near edge, `fromB` = second corner to the far edge (corners per wall: back A→B, right B→C, front D→C, left A→D). Positions are optional; when all three are measured, fromA + width + fromB is checked against the wall.
+`group`: the type and planned size (`"window:36x80:16"`); openings in one group are the same element. The first in a group carries its key measurements; measuring any member's `width`, `height` or `sill` sets the plan value of the rest.
 Optional covering sizes on every opening: `opW`/`opH` the inside opening (drywall to drywall, inside mount) and `inW`/`inH` the outside of the casing (outside mount). Until measured, their plan values follow the opening and the house trim (`inW` = opening + 2 × `caseW`; `inH` = opening + `caseHead`, plus `caseW` under a window). An update does not need to set them.
 Where the plan came from: back and front positions are the running dimensions on production plan 1-A4 (from the far corner's outside face); end-wall positions on 1-A4 are taken from the inside face of the back or front wall, 6 1/2" in.
 
@@ -66,7 +80,8 @@ These are **not in the starting data** at the owner's request. Add them with an 
 ```
 - The room outline is walked from the anchor: each edge goes `dims.eN` inches in direction `dir` (0 = +x, 90 = +y). Edges are the finished interior faces.
 - The anchor hangs off a house corner (`c`) so rooms move when the house is measured. `ext` says which offset includes the exterior wall thickness.
-- Edge `type`: `ext` exterior wall, `int` partition, `open` no wall (open plan). Open edges are not required for lock-in.
+- Edge `type`: `ext` exterior wall, `int` partition, `open` no wall (open plan).
+- `spans`: the room's key measurements (see Key measurements). Each wall (`eN`) can still be measured; that is optional.
 
 ### features (interior doors on a room edge)
 ```json

@@ -1,5 +1,6 @@
 // measureMe data model. Pure functions, no DOM, so they run in Node too.
 import { makeItem } from './listmodel.js';
+import { KEY_PLAN } from './keyplan.js';
 // Coordinates: inches. x runs along the house from the left end wall (A–D),
 // y runs from the back wall (A–B) toward the front, z is up from the finished floor.
 // Corners: A back-left, B back-right, C front-right, D front-left.
@@ -165,7 +166,8 @@ export function roomAnchor(p, room, M = houseM(p)) {
   const s = an.ext || [0, 0];
   return [c[0] + an.dx + s[0] * dExt, c[1] + an.dy + s[1] * dExt];
 }
-export function roomGeom(p, room, M) {
+// raw: the plan shape before the warp that key measurements apply (see solveWarp).
+export function roomGeom(p, room, M, raw = false) {
   const start = roomAnchor(p, room, M);
   const pts = [start.slice()];
   const edges = [];
@@ -180,11 +182,242 @@ export function roomGeom(p, room, M) {
     if (i < room.edges.length - 1) pts.push([x, y]);
   });
   const closure = [x - start[0], y - start[1]];
+  const A0 = polyArea(pts);
+  for (const e of edges) e.n = A0 > 0 ? [-e.u[1], e.u[0]] : [e.u[1], -e.u[0]];
+  let lp0 = room.lp ? add(start, room.lp) : null;
+  const W = !raw && hasWarp(p) ? warpMaps(p) : null;
+  if (W) {
+    const f = (q) => [W.fx(q[0]), W.fy(q[1])];
+    for (let i = 0; i < pts.length; i++) pts[i] = f(pts[i]);
+    for (const e of edges) {
+      e.a = f(e.a); e.b = f(e.b);
+      const dx = e.b[0] - e.a[0], dy = e.b[1] - e.a[1], l = Math.hypot(dx, dy);
+      if (l > 1e-9) { e.u = [dx / l, dy / l]; e.len = l; }
+      e.n = A0 > 0 ? [-e.u[1], e.u[0]] : [e.u[1], -e.u[0]];
+    }
+    if (lp0) lp0 = f(lp0);
+  }
   const A = polyArea(pts);
-  for (const e of edges) e.n = A > 0 ? [-e.u[1], e.u[0]] : [e.u[1], -e.u[0]];
   const bb = bbox(pts);
-  const lp = room.lp ? add(start, room.lp) : [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2];
+  const lp = lp0 || [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2];
   return { pts, edges, closure, closureLen: Math.hypot(closure[0], closure[1]), area: Math.abs(A), bbox: bb, lp };
+}
+
+/* ---------------- key measurements: spans and the warp ---------------- */
+// The fewest measurements that set the plan: each room's length and width, wall to wall, one
+// ceiling height for the house, one window of each size. A span ties two parallel walls. Measuring
+// it stretches the plan along that axis through a piecewise-linear "warp" whose knots are the walls
+// that measured spans touch: walls stay shared between rooms, and walls between knots move in
+// proportion. The house's outside length and depth stay put (measure them to change them).
+//   p.warp = { x: [[planX, x], ...], y: [[planY, y], ...] }, recomputed by refreshDerived.
+function interp(kn, v, back) {
+  if (!kn || kn.length < 2) return v;
+  const A = back ? 1 : 0, B = back ? 0 : 1;
+  if (v <= kn[0][A]) return v + kn[0][B] - kn[0][A];
+  const n = kn.length - 1;
+  if (v >= kn[n][A]) return v + kn[n][B] - kn[n][A];
+  let i = 0;
+  while (i < n - 1 && kn[i + 1][A] < v) i++;
+  const t = (v - kn[i][A]) / (kn[i + 1][A] - kn[i][A] || 1);
+  return kn[i][B] + t * (kn[i + 1][B] - kn[i][B]);
+}
+const hasWarp = (p) => !!p.warp && ((p.warp.x && p.warp.x.length) || (p.warp.y && p.warp.y.length));
+export function warpMaps(p) {
+  const w = p.warp || {};
+  return { fx: (v) => interp(w.x, v), fy: (v) => interp(w.y, v), ix: (v) => interp(w.x, v, true), iy: (v) => interp(w.y, v, true) };
+}
+const AX = { x: 0, y: 1 };
+// A span's two walls in the raw plan: their coordinates along the axis and where they overlap.
+function spanWalls(sp, G) {
+  const ga = G.get(sp.a[0]), gb = G.get(sp.b[0]);
+  const ea = ga && ga.edges[sp.a[1]], eb = gb && gb.edges[sp.b[1]];
+  if (!ea || !eb) return null;
+  const i = AX[sp.axis], j = 1 - i;
+  let ca = ea.a[i], cb = eb.a[i];
+  let ra = [Math.min(ea.a[j], ea.b[j]), Math.max(ea.a[j], ea.b[j])], rb = [Math.min(eb.a[j], eb.b[j]), Math.max(eb.a[j], eb.b[j])];
+  if (ca > cb) { [ca, cb] = [cb, ca]; [ra, rb] = [rb, ra]; }
+  const lo = Math.max(ra[0], rb[0]), hi = Math.min(ra[1], rb[1]);
+  const at = Math.min(Math.max(sp.at != null ? sp.at : (lo + hi) / 2, Math.min(lo, hi)), Math.max(lo, hi));
+  return { ca, cb, at, len: cb - ca };
+}
+function rawGeoms(p, M = houseM(p)) { return new Map(p.rooms.map((r) => [r.id, roomGeom(p, r, M, true)])); }
+// The line to tape for a span, on the drawing (warped): [[x, y], [x, y]]
+export function spanLine(p, room, key) {
+  const sp = (room.spans || []).find((s) => s.key === key);
+  if (!sp) return null;
+  const w = spanWalls(sp, rawGeoms(p));
+  if (!w) return null;
+  const W = warpMaps(p);
+  const P = (c) => (sp.axis === 'x' ? [W.fx(c), W.fy(w.at)] : [W.fx(w.at), W.fy(c)]);
+  return [P(w.ca), P(w.cb)];
+}
+const SIDE = { x: ['left', 'right'], y: ['back', 'front'] };
+export function spanLabel(p, room, sp) {
+  if (sp.label) return sp.label;
+  const nm = (rid) => { const r = p.rooms.find((x) => x.id === rid); return r ? r.name.toLowerCase() : rid; };
+  const own = sp.a[0] === room.id && sp.b[0] === room.id;
+  const [s0, s1] = SIDE[sp.axis];
+  return own ? `${s0[0].toUpperCase() + s0.slice(1)} wall to ${s1} wall` : `${nm(sp.a[0])} ${s0} wall to ${nm(sp.b[0])} ${s1} wall`.replace(/^./, (c) => c.toUpperCase());
+}
+// Spans for a room with none: the farthest pair of its own parallel walls that face each other
+// along a line at least a foot long. Small rooms (closets) get optional ones.
+export function autoSpans(p, room, G = rawGeoms(p)) {
+  const g = G.get(room.id);
+  if (!g) return [];
+  const out = [];
+  for (const ax of ['x', 'y']) {
+    const i = AX[ax], j = 1 - i;
+    const ws = g.edges.filter((e) => e.type !== 'open' && Math.abs(e.u[i]) < 0.01).map((e) => ({ e, c: e.a[i], lo: Math.min(e.a[j], e.b[j]), hi: Math.max(e.a[j], e.b[j]), n: e.n[i] }));
+    let best = null;
+    for (const a of ws.filter((w) => w.n > 0)) for (const b of ws.filter((w) => w.n < 0)) {
+      const ov = Math.min(a.hi, b.hi) - Math.max(a.lo, b.lo);
+      if (b.c <= a.c + 12 || ov < 12) continue;
+      const sc = b.c - a.c + ov / 4;
+      if (!best || sc > best.sc) best = { a, b, sc, at: (Math.max(a.lo, b.lo) + Math.min(a.hi, b.hi)) / 2 };
+    }
+    if (best) out.push({ key: 'k' + ax, axis: ax, a: [room.id, best.a.e.i], b: [room.id, best.b.e.i], at: Math.round(best.at), req: g.area >= 30 * 144 });
+  }
+  return out;
+}
+// Least-squares warp along each axis: measured spans hold (heavily weighted), every stretch of
+// plan between knots changes as little as it can (weighted by its length, so long runs take most of
+// a difference), and the house keeps its outside size.
+function solveWarp(p) {
+  const M = houseM(p), G = rawGeoms(p, M), res = {};
+  for (const ax of ['x', 'y']) {
+    const L = ax === 'x' ? M.L : M.D;
+    const cons = [];
+    for (const r of p.rooms) for (const sp of r.spans || []) {
+      if (sp.axis !== ax || !isMeasured(r.dims[sp.key])) continue;
+      const w = spanWalls(sp, G);
+      if (w && w.len > 1) cons.push({ a: w.ca, b: w.cb, m: r.dims[sp.key].val });
+    }
+    if (!cons.length) { res[ax] = []; continue; }
+    // the outside walls keep their thickness: knots at their inside faces, held stiff
+    const ext = M.ext || 0;
+    const raw = [0, ext, L - ext, L, ...cons.flatMap((c) => [c.a, c.b])].filter((v) => v >= 0 && v <= L).sort((a, b) => a - b);
+    const kn = [];
+    for (const v of raw) if (!kn.length || v - kn[kn.length - 1] > 0.05) kn.push(v);
+    const n = kn.length - 1;
+    if (n < 1) { res[ax] = []; continue; }
+    const idx = (v) => kn.reduce((bi, k, i) => (Math.abs(k - v) < Math.abs(kn[bi] - v) ? i : bi), 0);
+    const H = Array.from({ length: n }, () => new Array(n).fill(0)), g = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      const outside = kn[i + 1] <= ext + 0.05 || kn[i] >= L - ext - 0.05;
+      H[i][i] += outside ? 1e3 : 1 / Math.max(kn[i + 1] - kn[i], 0.5);
+    }
+    const Wc = 1e4, Wl = 1e6;
+    for (const c of cons) {
+      const i0 = idx(c.a), i1 = idx(c.b);
+      const r = c.m - (kn[i1] - kn[i0]);
+      for (let i = i0; i < i1; i++) { g[i] += Wc * r; for (let k = i0; k < i1; k++) H[i][k] += Wc; }
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) H[i][k] += Wl;
+    const d = solveLin(H, g);
+    const out = [[kn[0], kn[0]]];
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      acc += d[i];
+      // never fold the plan over itself (a mistyped measurement): each stretch keeps at least a tenth
+      const lo = out[i][1] + Math.max(0.1, (kn[i + 1] - kn[i]) * 0.1);
+      out.push([kn[i + 1], Math.max(lo, Math.round((kn[i + 1] + acc) * 1e4) / 1e4)]);
+    }
+    res[ax] = out.every(([a, b]) => Math.abs(a - b) < 1e-4) ? [] : out;
+  }
+  return res;
+}
+function solveLin(A, b) {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    const d = M[c][c] || 1e-12;
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / d;
+      if (f) for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / (row[i] || 1e-12));
+}
+
+
+// Key measurements: one ceiling for the house (the most common planned room height), each room's
+// spans (from the plan's key list, else picked from its walls), key built-in positions, window groups.
+function ensureKeys(p) {
+  const d = p.house && p.house.dims;
+  if (d && !d.ceilH) {
+    const hs = p.rooms.map((r) => r.dims.h && pl0(r.dims.h)).filter((v) => v != null);
+    const cnt = new Map(); for (const v of hs) cnt.set(v, (cnt.get(v) || 0) + 1);
+    d.ceilH = dim(hs.length ? [...cnt].sort((a, b) => b[1] - a[1])[0][0] : 96);
+  }
+  const KP = KEY_PLAN && KEY_PLAN.model.test(`${(p.meta && p.meta.model) || ''} ${p.name || ''}`) ? KEY_PLAN : null;
+  let G = null;
+  for (const r of p.rooms) {
+    if (r.spans) continue;
+    if (KP && KP.rooms[r.id]) r.spans = KP.rooms[r.id].map((x) => Object.assign({}, x));
+    else { G = G || rawGeoms(p); r.spans = autoSpans(p, r, G); }
+  }
+  if (KP) for (const [id, keys] of Object.entries(KP.objects || {})) { const o = p.objects.find((x) => x.id === id); if (o && o.key == null) o.key = keys.slice(); }
+  for (const o of p.openings) if (!o.group) o.group = groupKey(o);
+}
+
+/* ---------------- same-size windows and doors, one ceiling height ---------------- */
+// Openings of one type and planned size form a group: measure one and the rest follow (their plan
+// value takes the measured one; the original plan is kept in p0 and comes back if it is cleared).
+export const GROUP_KEYS = ['width', 'height', 'sill'];
+const pl0 = (d) => (d ? (d.p0 != null ? d.p0 : d.plan) : '');
+export const groupKey = (o) => `${o.type}:${pl0(o.dims.width)}x${pl0(o.dims.height)}${o.type === 'window' ? ':' + pl0(o.dims.sill) : ''}`;
+export const groupOf = (p, o) => (o && o.kind === 'opening' && o.group ? p.openings.filter((x) => x.group === o.group) : o ? [o] : []);
+// The item whose measurement this value uses: itself, or a same-size window or door.
+export function doneBy(p, it, key) {
+  const d = it.dims && it.dims[key];
+  if (isMeasured(d)) return it;
+  if (it.kind === 'opening' && it.group && GROUP_KEYS.includes(key)) return p.openings.find((o) => o !== it && o.group === it.group && isMeasured(o.dims[key])) || null;
+  return null;
+}
+function syncGroups(p) {
+  const by = new Map();
+  for (const o of p.openings) { if (!o.group) o.group = groupKey(o); if (!by.has(o.group)) by.set(o.group, []); by.get(o.group).push(o); }
+  for (const list of by.values()) {
+    for (const k of GROUP_KEYS) {
+      const src = list.filter((o) => isMeasured(o.dims[k])).sort((a, b) => String(b.dims[k].at || '').localeCompare(String(a.dims[k].at || '')))[0];
+      for (const o of list) {
+        const d = o.dims[k];
+        if (!d || isMeasured(d)) continue;
+        if (src) { if (d.p0 == null) d.p0 = d.plan; d.plan = src.dims[k].val; d.from = src.id; }
+        else if (d.p0 != null) { d.plan = d.p0; delete d.p0; delete d.from; }
+      }
+    }
+  }
+}
+// Rooms whose planned ceiling is the house's follow the house ceiling height once it is measured.
+function syncCeiling(p) {
+  const c = p.house && p.house.dims.ceilH;
+  if (!c) return;
+  for (const r of p.rooms) {
+    const d = r.dims.h;
+    if (!d || isMeasured(d) || Math.abs(pl0(d) - c.plan) > 0.01) continue;
+    if (isMeasured(c)) { if (d.p0 == null) d.p0 = d.plan; d.plan = c.val; d.from = 'house'; }
+    else if (d.p0 != null) { d.plan = d.p0; delete d.p0; delete d.from; }
+  }
+}
+// Everything worked out from measurements: same-size groups, ceilings, trim sizes, span plan
+// values and the warp. Run after any change to measurements or to the plan.
+export function refreshDerived(p) {
+  if (!p.house) return;
+  ensureKeys(p);
+  syncGroups(p);
+  syncCeiling(p);
+  syncTrimPlans(p);
+  const G = rawGeoms(p);
+  for (const r of p.rooms) for (const sp of r.spans || []) {
+    const w = spanWalls(sp, G);
+    if (!r.dims[sp.key]) r.dims[sp.key] = dim(0);
+    if (w) r.dims[sp.key].plan = Math.round(w.len * 16) / 16;
+  }
+  p.warp = solveWarp(p);
 }
 
 export function sideName(n) {
@@ -246,10 +479,11 @@ export function slots(p, ref) {
   const S = (key, label, req, group, hint) => ({ key, label, req, group, hint });
   if (it.kind === 'house') {
     return [
-      S('back', 'Back wall, corner A to B', true, 'Footprint', 'Outside face to outside face'),
-      S('right', 'Right end, corner B to C', true, 'Footprint', 'Outside face to outside face'),
-      S('front', 'Front wall, corner D to C', true, 'Footprint', 'Outside face to outside face'),
-      S('left', 'Left end, corner A to D', true, 'Footprint', 'Outside face to outside face'),
+      S('ceilH', 'Ceiling height', true, 'Key measurements', 'Floor to ceiling, once for the whole house. Every room uses it unless you measure that room.'),
+      S('back', 'Back wall, corner A to B', false, 'Outside walls (optional)', 'Outside face to outside face'),
+      S('right', 'Right end, corner B to C', false, 'Outside walls (optional)', 'Outside face to outside face'),
+      S('front', 'Front wall, corner D to C', false, 'Outside walls (optional)', 'Outside face to outside face'),
+      S('left', 'Left end, corner A to D', false, 'Outside walls (optional)', 'Outside face to outside face'),
       S('sqA', 'Corner A: 8\' back mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the back wall and 6\' along the left end from corner A. The marks are 10\' apart when the corner is square.'),
       S('sqB', 'Corner B: 8\' back mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the back wall and 6\' along the right end from corner B.'),
       S('sqC', 'Corner C: 8\' front mark to 6\' end mark', false, 'Corner square checks (6-8-10)', 'Mark 8\' along the front wall and 6\' along the right end from corner C.'),
@@ -269,13 +503,20 @@ export function slots(p, ref) {
   if (it.kind === 'opening') {
     const W = WALLS[it.wall];
     const door = it.type !== 'window';
+    // one of each size is a key measurement (low windows: width and sill; sliding doors: width);
+    // the rest of that size follow it, and positions come from the plan unless you check them
+    const grp = groupOf(p, it), lead = grp[0] === it, n = grp.length;
+    const keyGrp = lead && (it.type === 'window' ? pl0(it.dims.sill) < 60 : it.type === 'slider');
+    const lbl = (s) => (n > 1 ? `${s}, all ${n} this size` : s);
+    const fol = (k) => { const src = doneBy(p, it, k); return src && src !== it ? `Same size as ${src.id}, measured there` : n > 1 ? (lead ? 'Measure this one; the others this size follow' : `Same size as ${grp[0].id}: measuring any one sets all ${n}`) : null; };
+    const sz = keyGrp ? 'Key measurements' : 'Size (optional)';
     const out = [
-      S('fromA', `Corner ${W.a} to near edge`, true, 'Position', `Along the ${W.name.toLowerCase()}, outside`),
-      S('width', door ? 'Inside width of opening' : 'Window width', true, 'Position', door ? 'Jamb to jamb' : 'Outside edge of frame to edge of frame'),
-      S('fromB', `Corner ${W.b} to far edge`, true, 'Position', `Along the ${W.name.toLowerCase()}, outside`),
-      S('height', door ? 'Opening height' : 'Window height', true, 'Elevation'),
+      S('width', lbl(door ? 'Inside width of opening' : 'Window width'), keyGrp, sz, fol('width') || (door ? 'Jamb to jamb' : 'Outside edge of frame to edge of frame')),
     ];
-    if (!door) out.push(S('sill', 'Floor to sill', true, 'Elevation', 'Inside, finished floor to top of sill'));
+    if (!door) out.push(S('sill', lbl('Floor to sill'), keyGrp, sz, fol('sill') || 'Inside, finished floor to top of sill'));
+    out.push(S('height', lbl(door ? 'Opening height' : 'Window height'), false, sz, fol('height')));
+    out.push(S('fromA', `Corner ${W.a} to near edge`, false, 'Position (optional)', `Along the ${W.name.toLowerCase()}, outside`));
+    out.push(S('fromB', `Corner ${W.b} to far edge`, false, 'Position (optional)', `Along the ${W.name.toLowerCase()}, outside`));
     out.push(S('opW', 'Inside opening width', false, 'Inside, for coverings', 'Drywall to drywall, for an inside mount'));
     out.push(S('opH', 'Inside opening height', false, 'Inside, for coverings', door ? 'Floor to top of opening' : 'Sill to top of opening, for an inside mount'));
     out.push(S('inW', 'Outside of casing, width', false, 'Inside, for coverings', 'Outer edge of left casing to outer edge of right casing, for an outside mount'));
@@ -296,12 +537,15 @@ export function slots(p, ref) {
   }
   if (it.kind === 'room') {
     const g = roomGeom(p, it);
-    const out = g.edges.map((e) => {
+    const out = (it.spans || []).map((sp) => S(sp.key, spanLabel(p, it, sp), sp.req !== false, sp.req !== false ? 'Key measurements' : 'Size (optional)', sp.hint || 'Wall to wall, along the line shown'));
+    for (const e of g.edges) {
       const open = e.type === 'open';
-      const lbl = `Wall ${e.i + 1}, ${sideName(e.n)}` + (open ? ' (open, no wall)' : '');
-      return S('e' + e.i, lbl, !open, 'Walls', `Corner ${e.i + 1} to corner ${((e.i + 1) % g.edges.length) + 1}, finished face to face`);
-    });
-    out.push(S('h', 'Ceiling height', true, 'Height', 'Finished floor to ceiling'));
+      if (open) continue;
+      out.push(S('e' + e.i, `Wall ${e.i + 1}, ${sideName(e.n)}`, false, 'Each wall (optional)', `Corner ${e.i + 1} to corner ${((e.i + 1) % g.edges.length) + 1}, finished face to face`));
+    }
+    const ch = p.house.dims.ceilH;
+    const follows = it.dims.h && it.dims.h.from === 'house';
+    out.push(S('h', 'Ceiling height', false, 'Height (optional)', follows ? 'Uses the house ceiling height' : ch && Math.abs(pl0(it.dims.h) - ch.plan) < 0.01 ? 'Uses the house ceiling height once that is measured' : 'Finished floor to ceiling'));
     return out;
   }
   if (it.kind === 'feature') {
@@ -309,20 +553,23 @@ export function slots(p, ref) {
     const n = room ? room.edges.length : 1;
     const s0 = it.edge + 1, s1 = ((it.edge + 1) % n) + 1;
     return [
-      S('fromStart', `Corner ${s0} to near jamb`, true, 'Position'),
-      S('width', 'Opening width', true, 'Position', 'Jamb to jamb'),
-      S('fromEnd', `Corner ${s1} to far jamb`, true, 'Position'),
-      S('height', 'Opening height', true, 'Elevation'),
+      S('fromStart', `Corner ${s0} to near jamb`, false, 'Position (optional)'),
+      S('width', 'Opening width', false, 'Position (optional)', 'Jamb to jamb'),
+      S('fromEnd', `Corner ${s1} to far jamb`, false, 'Position (optional)'),
+      S('height', 'Opening height', false, 'Size (optional)'),
     ];
   }
   if (it.kind === 'object') {
     if (!it.track || !it.dims) return [];
+    const key = it.key || [];
+    const K = (k) => key.includes(k);
+    const grp = (k) => (K(k) ? 'Key measurements' : ['w', 'd', 'h', 'z'].includes(k) ? 'Size (optional)' : 'Position (optional)');
     return [
-      S('w', 'Width', true, 'Size'), S('d', 'Depth', true, 'Size'), S('h', 'Height', true, 'Size'),
-      S('z', 'Bottom above floor', false, 'Size'),
-      S('offL', 'Left-end side wall to item', true, 'Position', 'Room face to the nearest edge of the item'),
-      S('offB', 'Back side wall to item', true, 'Position', 'Room face to the nearest edge of the item'),
-    ];
+      S('offB', 'Back side wall to item', K('offB'), grp('offB'), K('offB') ? 'Room wall to the nearest edge of the item, above any counter in the way' : 'Room face to the nearest edge of the item'),
+      S('offL', 'Left-end side wall to item', K('offL'), grp('offL'), 'Room face to the nearest edge of the item'),
+      S('w', 'Width', K('w'), grp('w')), S('d', 'Depth', K('d'), grp('d')), S('h', 'Height', K('h'), grp('h')),
+      S('z', 'Bottom above floor', false, grp('z')),
+    ].sort((a, b) => (b.req ? 1 : 0) - (a.req ? 1 : 0));
   }
   return [];
 }
@@ -332,10 +579,11 @@ export function status(p, ref) {
   const sl = slots(p, ref);
   if (!it || !sl.length) return { state: 'none', done: 0, total: 0 };
   const req = sl.filter((s) => s.req);
-  const done = req.filter((s) => isMeasured(it.dims[s.key])).length;
-  const any = sl.some((s) => isMeasured(it.dims[s.key]));
+  const done = req.filter((s) => doneBy(p, it, s.key)).length;
+  const any = sl.some((s) => doneBy(p, it, s.key));
   const fails = checks(p, ref).filter((c) => c.ok === false).length;
-  const state = it.locked ? 'locked' : done === req.length && req.length ? 'complete' : any ? 'partial' : 'plan';
+  // nothing required (a closet, a window that follows another of its size): measured once anything is
+  const state = it.locked ? 'locked' : req.length ? (done === req.length ? 'complete' : any ? 'partial' : 'plan') : any ? 'complete' : 'plan';
   return { state, done, total: req.length, fails };
 }
 
@@ -374,6 +622,10 @@ export function checks(p, ref) {
       if (sp.closure != null) mk('Corner + width + corner = wall', sp.closure, isMeasured(room.dims['e' + it.edge]) ? null : 'Measure the wall for a true check');
     }
   } else if (it.kind === 'room') {
+    for (const sp of it.spans || []) {
+      const d = it.dims[sp.key];
+      if (isMeasured(d)) out.push({ label: `${spanLabel(p, it, sp)}: plan said ${Math.round(d.plan * 8) / 8}"`, diff: d.val - d.plan, ok: null, note: 'The plan stretches to match' });
+    }
     const all = it.edges.every((e, i) => isMeasured(it.dims['e' + i]));
     if (all) mk('Walls close the room', roomGeom(p, it).closureLen, 'Gap left after walking all the walls');
   }
@@ -395,7 +647,7 @@ export function migrate(p) {
   const d = p.house && p.house.dims;
   if (d) for (const c of ['A', 'B', 'C', 'D']) if (!d['sq' + c]) d['sq' + c] = dim(120);
   if (d) for (const [k, v] of Object.entries(TRIM_DEFAULTS)) if (!d[k]) d[k] = dim(v);
-  syncTrimPlans(p);
+  refreshDerived(p);
   for (const r of p.rulers) { if (!r.pts) { r.pts = [r.a, r.b].filter(Boolean); delete r.a; delete r.b; } }
   return p;
 }
@@ -419,15 +671,35 @@ export function nudgeDim(p, ref, key, delta) {
 export function followRooms(p, fn, opt = {}) {
   const M0 = houseM(p);
   const before = new Map(p.rooms.map((r) => [r.id, roomAnchor(p, r, M0)]));
+  // positions on the plan before the warp, so items keep their place between walls when it changes
+  const W0 = warpMaps(p), w0 = JSON.stringify(p.warp || {});
+  const raw = new Map(p.objects.map((o) => [o, [W0.ix(o.x), W0.iy(o.y)]]));
+  const loose = (p.rulers || []).flatMap((r) => (r.pts || []).filter((an) => typeof an.x === 'number' && typeof an.y === 'number' && !an.hc && !an.hw && !an.op && !an.ft && !an.ob && !an.rm));
+  const rawPts = new Map(loose.map((an) => [an, [W0.ix(an.x), W0.iy(an.y)]]));
   const res = fn();
+  refreshDerived(p);
   const M1 = houseM(p);
+  const moved = new Set();
   for (const r of p.rooms) {
     const a0 = before.get(r.id), a1 = roomAnchor(p, r, M1);
     if (!a0) continue;
     const dx = a1[0] - a0[0], dy = a1[1] - a0[1];
     if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) continue;
     if (opt.skipRooms && opt.skipRooms.has(r.id)) continue;
-    for (const o of p.objects) if (o.room === r.id && !(opt.skip && opt.skip.has(o.id))) { o.x += dx; o.y += dy; syncObjDims(p, o); }
+    for (const o of p.objects) if (o.room === r.id && !(opt.skip && opt.skip.has(o.id))) { const q = raw.get(o); if (q) { q[0] += dx; q[1] += dy; moved.add(o); } }
+  }
+  const warped = JSON.stringify(p.warp || {}) !== w0;
+  if (warped || moved.size) {
+    const W1 = warpMaps(p);
+    for (const o of p.objects) {
+      if (opt.skip && opt.skip.has(o.id)) continue;
+      if (!warped && !moved.has(o)) continue;
+      const q = raw.get(o);
+      if (!q) continue;
+      o.x = Math.round(W1.fx(q[0]) * 1e4) / 1e4; o.y = Math.round(W1.fy(q[1]) * 1e4) / 1e4;
+      syncObjDims(p, o);
+    }
+    if (warped) for (const [an, q] of rawPts) { an.x = W1.fx(q[0]); an.y = W1.fy(q[1]); }
   }
   // Built-ins with a measured distance to the room's wall faces stay that far from them.
   for (const o of p.objects) {
@@ -533,16 +805,16 @@ export function touch(p) {
 export function allRefs(p) {
   const refs = ['house'];
   const M = houseM(p);
+  p.rooms.forEach((r) => {
+    refs.push('rm:' + r.id);
+    (r.features || []).forEach((f) => refs.push('ft:' + f.id));
+  });
   for (const w of WALL_ORDER) {
     p.openings.filter((o) => o.wall === w)
       .sort((a, b) => spanOnLine(a.dims, M.wallLen(w)).s - spanOnLine(b.dims, M.wallLen(w)).s)
       .forEach((o) => refs.push('op:' + o.id));
   }
   p.structures.forEach((s) => refs.push('st:' + s.id));
-  p.rooms.forEach((r) => {
-    refs.push('rm:' + r.id);
-    (r.features || []).forEach((f) => refs.push('ft:' + f.id));
-  });
   p.objects.filter((o) => o.track).forEach((o) => refs.push('ob:' + o.id));
   return refs;
 }
@@ -551,7 +823,7 @@ export function queue(p) {
   for (const ref of allRefs(p)) {
     const it = getItem(p, ref);
     if (it.locked) continue;
-    for (const s of slots(p, ref)) if (s.req && !isMeasured(it.dims[s.key])) out.push({ ref, key: s.key });
+    for (const s of slots(p, ref)) if (s.req && !doneBy(p, it, s.key)) out.push({ ref, key: s.key });
   }
   return out;
 }
@@ -560,7 +832,7 @@ export function nextInItem(p, ref, afterKey) {
   const sl = slots(p, ref).filter((s) => s.req);
   const i = sl.findIndex((s) => s.key === afterKey);
   const rest = sl.slice(i + 1).concat(sl.slice(0, Math.max(i, 0)));
-  const nx = rest.find((s) => !isMeasured(it.dims[s.key]));
+  const nx = rest.find((s) => !doneBy(p, it, s.key));
   return nx ? nx.key : null;
 }
 export function totals(p) {
@@ -684,6 +956,29 @@ export function holesOnEdge(scene, edge, tolExt, tolInt = 7) {
     if (h) holes.push({ t0: h[0], t1: h[1], z0: f.z0, z1: f.z1, ref: f.ref, kind: 'door' });
   }
   return holes;
+}
+
+// The stretches of a room wall free for furniture: the wall minus its doorways (and their casing).
+// Windows stay part of the wall space. Returns [[t0, t1], ...] in edge-local inches.
+export function wallSpaces(p, scene, edge) {
+  const cw = trimSpec(p).cw;
+  const doors = holesOnEdge(scene, edge, scene.M.ext).filter((h) => h.kind !== 'window').map((h) => [h.t0 - cw, h.t1 + cw]).sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let t = 0;
+  for (const [a, b] of doors) { if (a > t + 0.5) out.push([t, Math.min(a, edge.len)]); t = Math.max(t, b); }
+  if (edge.len > t + 0.5) out.push([t, edge.len]);
+  return out;
+}
+// Where to center an item of a given width along a wall: the middle of the free stretch it is in,
+// else of the nearest one it fits in.
+export function wallCenter(p, scene, edge, tc, w) {
+  const sp = wallSpaces(p, scene, edge);
+  if (!sp.length) return edge.len / 2;
+  const fits = sp.filter(([a, b]) => b - a >= w - 0.01);
+  const pool = fits.length ? fits : sp;
+  const inSeg = pool.find(([a, b]) => tc >= a && tc <= b);
+  const seg = inSeg || pool.slice().sort((x, y) => Math.min(Math.abs(tc - x[0]), Math.abs(tc - x[1])) - Math.min(Math.abs(tc - y[0]), Math.abs(tc - y[1])))[0];
+  return (seg[0] + seg[1]) / 2;
 }
 
 /* ---------------- snapping ---------------- */

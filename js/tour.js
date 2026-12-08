@@ -22,7 +22,7 @@ function topbar(active = 'plan') {
     if (k === active) h += R(x, 6, 36, 16, 'f-ink', 5);
     h += T(x + 18, 17.5, l, k === active ? 't-inv' : 't-muted', 8.5, 'middle', 700);
   });
-  h += T(348, 14, '12/410', 't-ink', 8.5, 'end', 700) + R(318, 18, 30, 2.5, 'f-line', 1.2) + R(318, 18, 6, 2.5, 'f-ok', 1.2);
+  h += T(348, 14, '12/32', 't-ink', 8.5, 'end', 700) + R(318, 18, 30, 2.5, 'f-line', 1.2) + R(318, 18, 11, 2.5, 'f-ok', 1.2);
   return h;
 }
 function chips(list, y = 32) {
@@ -170,45 +170,60 @@ const ART = {
   next() {
     let h = topbar() + stage(28.5) + house(40, 62, 250) + R(0, 28.5, 360, 191.5, '', 0, 'style="fill:rgba(10,16,13,.3)"');
     h += R(60, 42, 240, 170, 'f-surf', 12, 'filter="url(#tsh)"') + T(76, 62, 'Giant Sequoia', 't-ink', 12, 'start', 700);
-    const rows = [['Measure next', '398 required measurements left'], ['All measurements', '12 of 410 measured'], ['Finishes and colors', '34 in the library'], ['Lists and notes', '5 open'], ['Guide', 'How measureMe works']];
+    const rows = [['Measure next', '20 key measurements left'], ['All measurements', '12 of 32 key measurements'], ['Finishes and colors', '34 in the library'], ['Lists and notes', '5 open'], ['Guide', 'How measureMe works']];
     rows.forEach(([a, b], i) => { const y = 72 + i * 27; h += R(72, y, 216, 0.7, 'f-line') + T(76, y + 12, a, 't-ink', 8.5, 'start', 600) + T(76, y + 22, b, 't-muted', 6.8, 'start', 500); });
     h += ring(70, 74, 220, 24, 5) + ring(316, 4, 36, 20, 6);
     h += callout('1', 296, 86) + callout('2', 300, 14);
     return h;
   },
   keypad() {
-    let h = R(0, 0, 360, 220, 'f-surf') + T(16, 16, 'FRONT DOOR', 't-muted', 7, 'start', 700, 'letter-spacing=".08em"') + T(16, 31, 'Corner D to near edge', 't-ink', 12, 'start', 700);
-    h += R(16, 38, 210, 44, 'f-surf2 s-ink', 8, 'stroke-width="1.4"') + T(26, 60, '6 3 5/8', 't-ink', 18, 'start', 700) + R(87, 47, 1.5, 16, 'f-sel') + T(26, 75, '6\' 3 5/8" = 75 5/8"', 't-muted', 7.5, 'start', 500);
-    ['1/8', '1/4', '3/8', '1/2', '5/8', '3/4'].forEach((f, i) => { h += btn(16 + i * 35, 88, 31, f, f === '5/8' ? 'f-ink' : 'f-surf s-line', f === '5/8' ? 't-inv' : 't-ink', 14); });
+    let h = R(0, 0, 360, 220, 'f-surf') + T(16, 16, 'PRIMARY BEDROOM', 't-muted', 7, 'start', 700, 'letter-spacing=".08em"') + T(16, 31, 'Left wall to right wall', 't-ink', 12, 'start', 700);
+    h += R(16, 38, 210, 44, 'f-surf2 s-ink', 8, 'stroke-width="1.4"') + T(26, 60, '16 3 1/2', 't-ink', 18, 'start', 700) + R(98, 47, 1.5, 16, 'f-sel') + T(26, 75, '16\' 3 1/2" = 195 1/2" · matches plan', 't-muted', 7.5, 'start', 500);
+    ['1/8', '1/4', '3/8', '1/2', '5/8', '3/4'].forEach((f, i) => { h += btn(16 + i * 35, 88, 31, f, f === '1/2' ? 'f-ink' : 'f-surf s-line', f === '1/2' ? 't-inv' : 't-ink', 14); });
     const keys = ['7', '8', '9', '⌫', '4', '5', '6', 'space', '1', '2', '3', '/', '0', '.', 'C', '= plan'];
     keys.forEach((k, i) => { const c = i % 4, r = Math.floor(i / 4); h += btn(16 + c * 53, 108 + r * 21, 49, k, 'f-surf2 s-line', 't-ink', 18); });
     h += btn(16, 196, 62, 'Cancel', 'f-surf2 s-line') + btn(84, 196, 62, 'Save', 'f-ink', 't-inv') + btn(152, 196, 74, 'Save + next', 'f-acc', 't-accink');
-    // where-to-measure picture
-    h += R(238, 38, 108, 92, 'f-surf2 s-line', 8, 'stroke-width="0.8"') + L(248, 100, 336, 100, 's-ink', 2.4) + R(296, 98, 22, 4, 'f-surf s-ink', 0, 'stroke-width="0.6"') + L(248, 88, 296, 88, 's-sel', 1.6) + arrowHead(296, 88, 0) + arrowHead(248, 88, 180) + T(292, 122, 'where to tape', 't-muted', 7, 'middle', 600);
-    h += R(238, 136, 108, 24, 'f-surf s-ok', 12, 'stroke-width="1"') + T(292, 151, 'Same as F7  6\' 3 5/8"', 't-ok', 7, 'middle', 700);
-    h += callout('1', 222, 44) + callout('2', 224, 94) + callout('3', 234, 192) + callout('4', 342, 136);
+    // where-to-measure picture: across the room
+    h += R(238, 38, 108, 84, 'f-surf2 s-line', 8, 'stroke-width="0.8"') + R(248, 48, 88, 56, 'f-room s-ink', 0, 'stroke-width="1.6"') + L(250, 76, 334, 76, 's-sel', 1.6) + arrowHead(334, 76, 0) + arrowHead(250, 76, 180) + T(292, 116, 'wall to wall', 't-muted', 7, 'middle', 600);
+    // how it was taped
+    h += btn(238, 130, 108, 'Wall to wall', 'f-surf2 s-ink', 't-ink', 22) + R(238, 130, 108, 22, 'f-none s-ink', 5, 'stroke-width="1.6"');
+    h += btn(238, 158, 108, 'Baseboard to baseboard', 'f-surf s-line', 't-ink', 22) + T(292, 192, 'on the floor: adds 1"', 't-muted', 7, 'middle', 600);
+    h += callout('1', 222, 44) + callout('2', 224, 94) + callout('3', 234, 192) + callout('4', 342, 130);
+    return h;
+  },
+  // the short list: two per room, the ceiling once, one window of each size
+  few() {
+    let h = topbar() + stage(28.5);
+    h += R(40, 50, 200, 120, 'f-room s-ink', 0, 'stroke-width="2.4"');
+    h += R(70, 48.7, 30, 2.6, 'f-win') + R(170, 48.7, 30, 2.6, 'f-win') + R(150, 168.7, 34, 3, 'f-room');
+    h += L(42, 96, 238, 96, 's-sel', 1.8) + arrowHead(238, 96, 0) + arrowHead(42, 96, 180) + dimLabel(140, 96, '≈ 16\' 3 1/2"', true);
+    h += L(110, 52, 110, 168, 's-sel', 1.8) + arrowHead(110, 168, 90) + arrowHead(110, 52, -90) + dimLabel(110, 138, '≈ 14\' 3 1/2"', true);
+    h += R(256, 60, 92, 30, 'f-surf s-line', 8, 'stroke-width="0.8"') + P('M266 84v-16h12v16M264 68h16', 's-ink f-none', 1.2) + T(286, 73, 'Ceiling', 't-ink', 8, 'start', 700) + T(286, 84, 'once: 9\' 0"', 't-muted', 7.5, 'start', 500);
+    h += R(256, 104, 92, 30, 'f-surf s-line', 8, 'stroke-width="0.8"') + R(266, 110, 10, 18, 'f-win', 1) + T(286, 117, 'Window', 't-ink', 8, 'start', 700) + T(286, 128, 'one of 18', 't-muted', 7.5, 'start', 500);
+    h += T(140, 190, 'Two tape measurements a room', 't-ink', 9, 'middle', 700) + T(140, 204, 'closets, doors and positions come from the plan', 't-muted', 7.5, 'middle', 500);
+    h += callout('1', 196, 84) + callout('2', 124, 62) + callout('3', 344, 58) + callout('4', 344, 102);
     return h;
   },
   where() {
     let h = topbar() + stage(28.5) + house(30, 50, 300);
     const H = (300 * 30) / 76;
-    h += L(30, 50 + H + 12, 30 + 300 * .46 - 6, 50 + H + 12, 's-sel', 2.2) + arrowHead(30 + 300 * .46 - 6, 50 + H + 12, 0) + arrowHead(30, 50 + H + 12, 180) + P(`M30 ${50 + H + 4}v14M${30 + 300 * .46 - 6} ${50 + H + 4}v14`, 's-sel', 1);
-    h += T(30 + 150 * .46, 50 + H + 26, 'tape from corner D to the door', 't-sel', 8, 'middle', 700);
-    h += R(0, 190, 360, 30, 'f-surf s-line', 0, 'stroke-width="0.8" filter="url(#tsh)"') + T(16, 209, 'Corner D to near edge', 't-ink', 9, 'start', 700) + T(250, 209, '6 3 5/8', 't-ink', 11, 'end', 700) + btn(262, 197, 46, 'Save', 'f-ink', 't-inv', 16) + btn(314, 197, 30, '⌃', 'f-surf2 s-line', 't-ink', 16);
-    h += callout('1', 30 + 150 * .46, 50 + H - 6) + callout('2', 330, 182);
+    h += L(31, 50 + H * .78, 30 + 300 * .5 - 1, 50 + H * .78, 's-sel', 2.2) + arrowHead(30 + 300 * .5 - 1, 50 + H * .78, 0) + arrowHead(31, 50 + H * .78, 180);
+    h += R(54, 50 + H * .78 - 18, 104, 12, 'f-surf', 3) + T(106, 50 + H * .78 - 9, 'wall to wall, above the baseboard', 't-sel', 7, 'middle', 700);
+    h += R(0, 190, 360, 30, 'f-surf s-line', 0, 'stroke-width="0.8" filter="url(#tsh)"') + T(16, 209, 'Left wall to right wall', 't-ink', 9, 'start', 700) + T(250, 209, '19 5 7/8', 't-ink', 11, 'end', 700) + btn(262, 197, 46, 'Save', 'f-ink', 't-inv', 16) + btn(314, 197, 30, '⌃', 'f-surf2 s-line', 't-ink', 16);
+    h += callout('1', 30 + 300 * .5 - 14, 50 + H * .78 + 14) + callout('2', 330, 182);
     return h;
   },
-  lockin() {
+  // a measured room moves its wall; the room beside gives up the difference; the outside stays
+  stretch() {
     let h = topbar() + stage(28.5);
-    h += L(20, 110, 340, 110, 's-ink', 3) + R(150, 107, 60, 6, 'f-win');
-    h += P('M20 88v14M150 88v14M210 88v14M340 88v14', 's-muted', 1);
-    const seg = (a, b, s, ok) => L(a, 95, b, 95, ok ? 's-ok' : 's-warn', 1) + arrowHead(b, 95, 0, ok ? 'f-ok' : 'f-warn') + arrowHead(a, 95, 180, ok ? 'f-ok' : 'f-warn') + dimLabel((a + b) / 2, 95, s, !ok);
-    h += seg(20, 150, '35\' 1/2"', true) + seg(150, 210, '6\' 0"', true) + seg(210, 340, '34\' 11 1/2"', true);
-    h += L(20, 132, 340, 132, 's-ink', 1) + arrowHead(340, 132, 0, 'f-ink') + arrowHead(20, 132, 180, 'f-ink') + R(132, 125, 96, 14, 'f-surf s-ink', 4, 'stroke-width="1"') + T(180, 135, 'adds up to 76\' 0"', 't-ink', 8, 'middle', 700);
-    // ring and lock
-    h += C(120, 180, 14, 'f-none s-line', 'stroke-width="4"') + C(120, 180, 14, 'f-none s-ok', 'stroke-width="4" stroke-dasharray="88 88" transform="rotate(-90 120 180)"') + T(120, 183.5, '5/5', 't-ok', 8, 'middle', 700);
-    h += R(204, 172, 22, 17, 'f-ink', 3) + P('M209 172v-5a6 6 0 0 1 12 0v5', 's-ink f-none', 2.2) + btn(234, 171, 76, 'Lock in', 'f-acc', 't-accink', 18);
-    h += callout('1', 180, 76) + callout('2', 180, 150) + callout('3', 98, 180) + callout('4', 318, 166);
+    h += R(30, 60, 300, 110, 'f-room s-ink', 0, 'stroke-width="2.4"');
+    h += L(150, 60, 150, 170, 's-muted', 1.2, 'stroke-dasharray="4 3"') + L(168, 60, 168, 170, 's-ink', 2.2);
+    h += P('M152 115h12', 's-sel f-none', 1.6) + arrowHead(166, 115, 0);
+    h += R(176, 128, 40, 22, 'f-surf2 s-ink', 3, 'stroke-width="0.8"') + R(158, 128, 40, 22, 'f-none s-muted', 3, 'stroke-width="0.8" stroke-dasharray="3 2"') + P('M200 139h12', 's-sel f-none', 1.2);
+    h += L(32, 84, 166, 84, 's-ok', 1.2) + arrowHead(166, 84, 0, 'f-ok') + arrowHead(32, 84, 180, 'f-ok') + dimLabel(99, 84, '10\' 3"', false);
+    h += T(99, 104, 'plan said 9\' 9"', 't-muted', 7.5, 'middle', 600) + T(250, 104, 'gives up 6"', 't-muted', 7.5, 'middle', 600);
+    h += L(30, 186, 330, 186, 's-ink', 1) + arrowHead(330, 186, 0, 'f-ink') + arrowHead(30, 186, 180, 'f-ink') + R(132, 179, 96, 14, 'f-surf s-ink', 4, 'stroke-width="1"') + T(180, 189, 'outside stays 76\' 0"', 't-ink', 8, 'middle', 700);
+    h += callout('1', 99, 68) + callout('2', 168, 50) + callout('3', 226, 130) + callout('4', 240, 186);
     return h;
   },
   items() {
@@ -333,14 +348,15 @@ const CHAPTERS = [
     { art: 'bar', title: 'The chips under the tabs', lines: [['1', 'The chips change with the view: wall pickers in Elevation, the Status and Colors views on the Plan, Siding, Roof and Sizes in 3D, and what to show (items, electrical, rulers).'], ['2', 'Undo and redo any change.']] },
   ] },
   { id: 'measure', title: 'Measuring', steps: [
-    { art: 'unverified', title: '≈ means not measured yet', lines: [['1', 'Every number starts from the plans. Those show with ≈, in italics, with a dashed edge.'], ['2', 'A number you taped shows plain.'], ['3', 'The counter at the top right shows how many you have measured.']] },
-    { art: 'next', title: 'Let it lead you', lines: [['1', 'Menu → Measure next walks you through what is left, one number at a time.'], ['2', 'Or tap the counter for the full list, grouped by wall and room.']], go: { label: 'Measure next', fn: (app) => app.measureNext() } },
-    { art: 'keypad', title: 'Typing a measurement', lines: [['1', 'No units or quote marks: feet, space, inches, space, fraction. 6 3 5/8 and 75 5/8 are the same length.'], ['2', 'Tap a fraction instead of typing it.'], ['3', 'Save + next goes straight to the next number on the same item.'], ['4', 'Same as: one tap copies the size of a matching window, door or cabinet you already measured.']] },
-    { art: 'where', title: 'Where to put the tape', lines: [['1', 'The line to tape shows in orange on the drawing, and as a small picture on the keypad.'], ['2', 'Shrink the keypad to a slim bar to see the whole drawing while you measure.']] },
-    { art: 'lockin', title: 'Check it, then lock it in', lines: [['1', 'A window or door needs its distance from each corner and its width…'], ['2', '…and together they must add up to the wall. If they do not, it shows how far off they are.'], ['3', 'The ring fills as an item gets its numbers.'], ['4', 'When every number is in, Lock in protects them from changes.']], tip: 'Rooms need every wall and the ceiling height; the house needs its four outside walls.' },
+    { art: 'few', title: 'Only a few measurements', lines: [['1', 'Each room: its length, wall to wall…'], ['2', '…and its width.'], ['3', 'The ceiling height, once for the whole house.'], ['4', 'One window of each size; the rest of that size follow it.']], tip: 'About 30 in all. Closets, doors and window positions come from the plan, which is close enough for planning; measure any of them only if you want to check.' },
+    { art: 'unverified', title: '≈ means not measured yet', lines: [['1', 'Every number starts from the plans. Those show with ≈, in italics, with a dashed edge.'], ['2', 'A number you taped shows plain.'], ['3', 'The counter at the top right counts the key measurements.']] },
+    { art: 'next', title: 'Let it lead you', lines: [['1', 'Menu → Measure next walks you through the key measurements, room by room.'], ['2', 'Or tap the counter for the list.']], go: { label: 'Measure next', fn: (app) => app.measureNext() } },
+    { art: 'where', title: 'Where to put the tape', lines: [['1', 'The line to tape shows in orange: wall to wall, just above the baseboard, along a line clear of counters and built-ins.'], ['2', 'Shrink the keypad to a slim bar to see the whole drawing while you measure.']] },
+    { art: 'keypad', title: 'Typing a measurement', lines: [['1', 'No units or quote marks: feet, space, inches, space, fraction. 16 3 1/2 and 195 1/2 are the same length.'], ['2', 'Tap a fraction instead of typing it.'], ['3', 'Save + next goes straight to the next key measurement.'], ['4', 'Say how you taped it: wall to wall above the baseboard, or on the floor between baseboards (1" is added for them).']] },
+    { art: 'stretch', title: 'The plan stretches to fit', lines: [['1', 'A room that measures longer than the plan…'], ['2', '…moves its wall, and the room beside it gives up the difference.'], ['3', 'Furniture and fixtures between the walls move with them.'], ['4', 'The outside of the house stays put.']], tip: 'A room\'s details show how far each measurement was from the plan. Measure any wall, door or window too if you want a closer check.' },
   ] },
   { id: 'plan', title: 'Planning', steps: [
-    { art: 'items', title: 'Add and place items', lines: [['1', '+ adds furniture, cabinets, appliances or window coverings by size.'], ['2', 'Drag it; it snaps to walls and other items and stops at them.'], ['3', 'The gaps to the walls update as you drag. Tap a gap to type the exact distance.']], go: { label: 'Show the plan', fn: (app) => { app.sel = null; app.setView('plan'); } } },
+    { art: 'items', title: 'Add and place items', lines: [['1', '+ adds furniture, shelving and storage, cabinets, appliances or window coverings by size.'], ['2', 'Drag it; it snaps to walls and other items and stops at them.'], ['3', 'The gaps to the walls update as you drag. Tap a gap to type the exact distance.']], tip: 'In its details, Center on wall puts it in the middle of the wall space it is in: between a doorway and the corner, not the whole side of the room.', go: { label: 'Show the plan', fn: (app) => { app.sel = null; app.setView('plan'); } } },
     { art: 'pinned', title: 'Pinned items stay put', lines: [['1', 'Cabinets, the island, built-ins and every outlet, switch, light and vent start pinned, so a stray drag cannot move them.'], ['2', 'Try to drag one and a message says so.'], ['3', 'Unpin it there, or in its details, when you do want to move it.']], tip: 'Items you add start unpinned. You can still measure a pinned item.' },
     { art: 'rulers', title: 'Rulers and spans', lines: [['1', 'A ruler: tap a start and an end, or press, drag and let go. Ends stick to walls, corners, windows and items.'], ['2', 'A span adds up several legs: tap each turn, then Finish.'], ['3', 'The ruler button.'], ['4', 'The span button.']], tip: 'Rulers work on the plan, on an elevation (heights and diagonals) and in 3D.' },
     { art: 'colors', title: 'Colors and finishes', lines: [['1', 'The Colors chip paints the plan in your finishes.'], ['2', 'Menu → Finishes and colors keeps the paint and materials. Change one and every wall, door or cabinet that uses it changes.']], tip: 'Pick a color by hex, from a photo, or with the eyedropper.' },

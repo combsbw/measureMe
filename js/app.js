@@ -224,14 +224,25 @@ app.openDim = (ref, key, opts = {}) => {
   const q = m.queue(p).filter((x) => !(x.ref === ref && x.key === key));
   const calcLeft = calc ? analyzeRuler(p, m.getItem(p, calc)).needs.filter((n) => !(n.ref === ref && n.key === key)).length : 0;
   const nd = calc && app.calc ? app.calc.needs.find((n) => n.ref === ref && n.key === key) : null;
+  // room sizes: say whether the tape went wall to wall above the baseboard or on the floor between
+  // baseboards; the plan and the stored value are wall to wall (drywall face to drywall face)
+  const across = it.kind === 'room' && (/^e\d+$/.test(key) || (it.spans || []).some((x) => x.key === key));
+  const bt = m.trimSpec(p).bt;
+  const modes = across ? [
+    { id: 'wall', label: 'Wall to wall', sub: 'Just above the baseboard, drywall to drywall', add: 0 },
+    { id: 'base', label: 'Baseboard to baseboard', sub: `On the floor; adds ${fmtFtIn(2 * bt)} for the two baseboards`, add: 2 * bt, planNote: 'between baseboards', savedAs: 'wall to wall' },
+  ] : null;
   openKeypad({
+    modes, mode: app.ui.kpMode || 'wall', onMode: (md) => { app.ui.kpMode = md; },
+    warnBeyond: d.plan != null ? Math.max(6, d.plan * 0.05) : null,
     eyebrow: (calc ? 'For ' + (m.getItem(p, calc).name || 'the calculation') + ' · ' : '') + it.name, title: slot.label,
     hint: [slot.hint ? slot.hint.replace(/([^.])$/, '$1.') : '', nd && nd.alt ? `Or measure “${nd.alt}” instead if that end is easier to reach.` : ''].filter(Boolean).join(' '),
     plan: d.plan, current: d.val, locator: locatorHtml(app, ref, key), suggest: sameAs(p, ref, key), onPeek: (on, inset) => app.peekGuide(ref, key, on, inset), canNext: calc ? calcLeft > 0 : !!(nextKey && nextKey !== key) || q.length > 0,
     footer: calc ? (calcLeft ? `${calcLeft} more after this for the calculation` : 'Last one the calculation needs') : slot.req ? null : 'Optional measurement',
-    onSave: (v, { next, from }) => {
+    onSave: (v, { next, from, mode, typed }) => {
       app.kp = null; app.endPeek();
-      app.commit(`${it.name}: ${slot.label}`, (pp) => m.setMeasure(pp, ref, key, v, from ? 'Same as ' + from : undefined));
+      const note = from ? 'Same as ' + from : mode === 'base' ? `Taped ${fmtFtIn(typed)} between baseboards; ${fmtFtIn(v - typed)} added for them` : undefined;
+      app.commit(`${it.name}: ${slot.label}`, (pp) => { m.setMeasure(pp, ref, key, v, note); const d = m.getItem(pp, ref).dims[key]; if (!note) delete d.note; if (mode) d.how = mode; });
       const st = m.status(app.p, ref);
       if (calc) {
         const A = analyzeRuler(app.p, m.getItem(app.p, calc));
@@ -245,7 +256,7 @@ app.openDim = (ref, key, opts = {}) => {
         const nq = m.queue(app.p)[0];
         if (nq) { app.goMeasure(nq); return; }
       }
-      if (st.state === 'complete') app.toast(`${it.name} is fully measured`, 'Lock in', () => app.lock(ref));
+      if (st.state === 'complete' && st.total) app.toast(`${it.name}: key measurements in`, 'Lock in', () => app.lock(ref));
       else app.toast(`Saved ${fmtFtIn(v)}`);
     },
     onClear: () => { app.kp = null; app.endPeek(); app.commit(`Clear ${slot.label}`, (pp) => m.clearMeasure(pp, ref, key)); },
@@ -318,7 +329,7 @@ function moveBy(p, o, n, d) { placeClear(p, o, o.x + n[0] * d, o.y + n[1] * d); 
 // corners push both ways, C centers between what is around it, 'wall' and 'window' center on the
 // wall it is nearest (and pushes it there), on the wall itself or on a window in it.
 const PLACE = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
-const PLACE_LABEL = { N: 'Move to the back', S: 'Move to the front', W: 'Move to the left end', E: 'Move to the right end', NW: 'Move into the back left corner', NE: 'Move into the back right corner', SW: 'Move into the front left corner', SE: 'Move into the front right corner', C: 'Center between what is around it', wall: 'Center on the wall', window: 'Center on the window' };
+const PLACE_LABEL = { N: 'Move to the back', S: 'Move to the front', W: 'Move to the left end', E: 'Move to the right end', NW: 'Move into the back left corner', NE: 'Move into the back right corner', SW: 'Move into the front left corner', SE: 'Move into the front right corner', C: 'Center between what is around it', wall: 'Center in the wall space', window: 'Center on the window' };
 app.placeItem = (ref, how) => {
   const it = m.getItem(app.p, ref);
   if (!it) return;
@@ -353,7 +364,10 @@ app.placeItem = (ref, how) => {
       const r = sc.rooms.find((x) => x.ref === w.target.ref), e = r && r.g.edges[w.target.e];
       if (!e) return;
       const tc = (o.x - e.a[0]) * e.u[0] + (o.y - e.a[1]) * e.u[1];
-      let goal = e.len / 2;
+      // centered in the wall space it stands in: between a doorway's casing and the corner, not
+      // the whole side of the room
+      const along = m.objCorners(o).map((c) => (c[0] - e.a[0]) * e.u[0] + (c[1] - e.a[1]) * e.u[1]);
+      let goal = m.wallCenter(pp, sc, e, tc, Math.max(...along) - Math.min(...along));
       if (how === 'window') {
         const holes = m.holesOnEdge(sc, e, sc.M.ext);
         const pool = holes.filter((h) => h.kind === 'window').length ? holes.filter((h) => h.kind === 'window') : holes;
@@ -389,7 +403,7 @@ app.goMeasure = (q) => {
 };
 app.measureNext = () => {
   const q = m.queue(app.p)[0];
-  if (!q) { app.toast('Everything required is measured'); return; }
+  if (!q) { app.toast('All key measurements are in. The rest are optional.'); return; }
   app.goMeasure(q);
 };
 app.lock = (ref) => app.commit('Lock in', (p) => m.setLock(p, ref, true));
@@ -593,7 +607,7 @@ function renderProgress() {
   const t = m.totals(app.p);
   $('#progNum').textContent = `${t.done}/${t.dims}`;
   $('#progBar').style.width = (t.dims ? (t.done / t.dims) * 100 : 0) + '%';
-  $('#btnProgress').setAttribute('aria-label', `${t.done} of ${t.dims} required measurements done, ${t.locked} items locked`);
+  $('#btnProgress').setAttribute('aria-label', `${t.done} of ${t.dims} key measurements done, ${t.locked} items locked`);
 }
 
 function renderSheet() {

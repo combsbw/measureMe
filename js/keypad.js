@@ -23,6 +23,10 @@ export function openKeypad(o) {
   wrap.setAttribute('aria-modal', 'true');
   wrap.setAttribute('aria-label', o.title);
   let entry = '', picked = null;
+  // o.modes: how it was measured, e.g. wall to wall or between baseboards; add is inches added to
+  // what is typed to get the stored value
+  let mode = o.modes ? (o.modes.find((x) => x.id === o.mode) || o.modes[0]) : null;
+  const addOf = () => (mode ? mode.add || 0 : 0);
   const keys = ['7', '8', '9', '⌫', '4', '5', '6', 'space', '1', '2', '3', '/', '0', '.', 'C', '= plan'];
   wrap.innerHTML = `
   <div class="modal-card" style="max-width:480px">
@@ -32,8 +36,9 @@ export function openKeypad(o) {
       <button class="icon-btn" data-k="close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     </div>
     ${o.locator || ''}
+    ${o.modes ? `<div class="kp-mode" role="radiogroup" aria-label="How you measured">${o.modes.map((x) => `<button role="radio" data-md="${x.id}" aria-checked="${x === mode}"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('')}</div>` : ''}
     <div class="kp-display" aria-live="polite"><div class="kp-entry"></div><div class="kp-preview"></div></div>
-    <div class="kp-meta"><span>${esc(o.planLabel || 'Plan')} <b>${o.plan != null ? fmtFtIn(o.plan) : '—'}</b></span><span>${o.current != null ? `Measured <b>${fmtFtIn(o.current)}</b>` : 'Not measured yet'}</span></div>
+    <div class="kp-meta"><span class="kp-plan"></span><span>${o.current != null ? `Measured <b>${fmtFtIn(o.current)}</b>` : 'Not measured yet'}</span></div>
     ${o.suggest && o.suggest.length ? `<div class="kp-same" role="group" aria-label="Same as a matching item"><span>Same as</span>${o.suggest.map((g, i) => `<button data-sv="${i}" title="Measured on ${esc(g.label)}">${esc(g.label)} <b>${fmtFtIn(g.v)}</b></button>`).join('')}</div>` : ''}
     <div class="kp-fr" role="group" aria-label="Fractions">${FR.map((f) => `<button data-fr="${f}" class="${['1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'].includes(f) ? 'e' : ''}">${f}</button>`).join('')}</div>
     <div class="kp-keys">${keys.map((k) => `<button data-k="${k}" class="${k.length > 1 && k !== '⌫' ? 'fn' : ''}" aria-label="${k === '⌫' ? 'Delete' : k === 'C' ? 'Clear entry' : k}">${k === 'space' ? 'space' : k}</button>`).join('')}</div>
@@ -61,17 +66,24 @@ export function openKeypad(o) {
     else o.onPeek(dock ? 'dock' : false, 0);
   }
 
+  const $pl = wrap.querySelector('.kp-plan');
+  // the plan as it would read the way you are measuring
+  const planHere = () => (o.plan != null ? o.plan - addOf() : null);
   function show() {
     const pr = entry.trim() ? parseLength(entry) : null;
-    $mv.textContent = pr && pr.ok ? fmtFtIn(pr.inches) : o.plan != null ? `${o.planLabel || 'Plan'} ${fmtFtIn(o.plan)}` : '';
+    $pl.innerHTML = `${esc(o.planLabel || 'Plan')} <b>${planHere() != null ? fmtFtIn(planHere()) : '—'}</b>${addOf() ? ` <small>${esc(mode.planNote || '')}</small>` : ''}`;
+    $mv.textContent = pr && pr.ok ? fmtFtIn(pr.inches) : o.plan != null ? `${o.planLabel || 'Plan'} ${fmtFtIn(planHere())}` : '';
     $mv.classList.toggle('dim', !(pr && pr.ok));
     $e.innerHTML = esc(entry || '') + '<span class="caret"></span>';
     if (!entry.trim()) { $p.className = 'kp-preview'; $p.textContent = 'Type 75 5/8 or 6 3 5/8'; return; }
     const r = parseLength(entry);
     if (!r.ok) { $p.className = 'kp-preview err'; $p.textContent = r.error; return; }
-    const diff = o.plan != null ? ` · ${fmtSigned(r.inches - o.plan)} vs plan` : '';
+    const diff = o.plan != null ? ` · ${fmtSigned(r.inches - planHere())} vs plan` : '';
+    // far from the plan: probably the wrong line or a typo
+    const far = o.plan != null && o.warnBeyond != null && Math.abs(r.inches - planHere()) > o.warnBeyond;
+    if (far && !r.warn) r.warn = `that is ${fmtFtIn(Math.abs(r.inches - planHere()))} off the plan, so check the line and the number`;
     $p.className = 'kp-preview' + (r.warn ? ' warn' : '');
-    $p.innerHTML = `<b>${fmtFtIn(r.inches)}</b> = ${fmtIn(r.inches)}${diff}${r.warn ? ` · ${esc(r.warn)}` : ''}`;
+    $p.innerHTML = `<b>${fmtFtIn(r.inches)}</b> = ${fmtIn(r.inches)}${diff}${addOf() ? ` · saved as <b>${fmtFtIn(r.inches + addOf())}</b> ${esc(mode.savedAs || '')}` : ''}${r.warn ? ` · ${esc(r.warn)}` : ''}`;
   }
   function setFraction(f) {
     const t = entry.trim().replace(/\s*\d+\/\d*$/, '');
@@ -83,7 +95,7 @@ export function openKeypad(o) {
     else if (k === 'C') entry = '';
     else if (k === 'space') { if (entry && !entry.endsWith(' ')) entry += ' '; }
     else if (k === '/') { if (/\d$/.test(entry)) entry += '/'; }
-    else if (k === '= plan') { if (o.plan != null) entry = toEntry(o.plan); }
+    else if (k === '= plan') { if (o.plan != null) entry = toEntry(planHere()); }
     else if (k === '.') { if (!/\.\d*$/.test(entry)) entry += '.'; }
     else if (/^\d$/.test(k)) entry += k;
     show();
@@ -96,7 +108,7 @@ export function openKeypad(o) {
     if (current === api) current = null;
     document.removeEventListener('keydown', onKey, true);
     wrap.remove();
-    o.onSave(r.inches, { next, from: picked && Math.abs(picked.v - r.inches) < 0.01 ? picked.label : null });
+    o.onSave(r.inches + addOf(), { next, from: picked && Math.abs(picked.v - r.inches) < 0.01 ? picked.label : null, mode: mode ? mode.id : null, typed: r.inches });
   }
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap) { if (!mini && !dock) close(); return; }
@@ -105,6 +117,7 @@ export function openKeypad(o) {
     if (b.dataset.k === 'min') { setMini(!mini); return; }
     if (b.dataset.k === 'max') { setMini(false); return; }
     if (b.dataset.fr) { setFraction(b.dataset.fr); return; }
+    if (b.dataset.md) { mode = o.modes.find((x) => x.id === b.dataset.md) || mode; wrap.querySelectorAll('[data-md]').forEach((x) => x.setAttribute('aria-checked', String(x === b))); o.onMode && o.onMode(mode.id); show(); return; }
     if (b.dataset.sv) { const g = o.suggest[+b.dataset.sv]; entry = toEntry(g.v); picked = g; show(); wrap.querySelectorAll('[data-sv]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); return; }
     const k = b.dataset.k;
     if (k === 'close') close();

@@ -46,6 +46,14 @@ export function measureGuide(app, ref, key, prefer) {
       const a = [o[0] + u8[0] * 96, o[1] + u8[1] * 96], b = [o[0] + u6[0] * 72, o[1] + u6[1] * 72];
       return P([[a, b]], [[o, a], [o, b]]);
     }
+    if (key === 'ceilH') {
+      // on the wall on screen, else the family room's longest wall
+      const rr = (prefer && prefer.room != null && sc.rooms.find((x) => x.item.id === prefer.room)) || sc.rooms.find((x) => x.item.id === app.room) || sc.rooms.slice().sort((a, b) => b.g.area - a.g.area)[0];
+      if (!rr) return null;
+      const edge = prefer && prefer.room === rr.item.id ? prefer.edge : rr.g.edges.filter((x) => x.type !== 'open').sort((a, b) => b.len - a.len)[0].i;
+      const e = rr.g.edges[edge], x = Math.min(30, e.len * 0.2);
+      return E({ room: rr.item.id, edge }, [[[x, 0], [x, m.val(it.dims.ceilH)]]]);
+    }
     if (key === 'diagAC') return P([[M.corner('A'), M.corner('C')]]);
     if (key === 'diagBD') return P([[M.corner('B'), M.corner('D')]]);
     const door = sc.openings.find((o) => p.house.entry && o.item.id === p.house.entry.door) || sc.openings.find((o) => o.item.type !== 'window');
@@ -121,6 +129,8 @@ export function measureGuide(app, ref, key, prefer) {
   if (it.kind === 'room') {
     const r = sc.rooms.find((x) => x.ref === ref);
     if (!r) return null;
+    const sl = m.spanLine(p, it, key);
+    if (sl) return P([sl]);
     const mt = /^e(\d+)$/.exec(key);
     if (mt) {
       const e = r.g.edges[+mt[1]];

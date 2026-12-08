@@ -14,7 +14,7 @@ import { mergeProject, mergeListLines, undoMerge, receiptText, receiptCount, new
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.9.0';
+export const APP_VERSION = '1.10.0';
 
 export function sheet(title, sub, body, label) {
   const w = document.createElement('div');
@@ -82,8 +82,8 @@ export function confirmModal(title, body, ok = 'OK', danger = false) {
 export function openMenu(app) {
   const t = m.totals(app.p);
   const items = [
-    ['next', 'Measure next', `${t.dims - t.done} required measurements left`],
-    ['verify', 'All measurements', `${t.done} of ${t.dims} measured · ${t.locked} of ${t.items} items locked`],
+    ['next', 'Measure next', t.dims - t.done ? `${t.dims - t.done} key measurements left` : 'All key measurements are in'],
+    ['verify', 'All measurements', `${t.done} of ${t.dims} key measurements · the rest are optional`],
     ['finishes', 'Finishes and colors', `${app.p.finishes.length} in the library`],
     ['photos', 'Reference photos', `${app.photos.length} saved on this device`],
     ['lists', 'Lists and notes', `${(app.p.lists || []).filter((x) => !x.done).length} open · by room, with photos and links`],
@@ -121,24 +121,25 @@ export async function openVerifyList(app, filter = 'todo') {
   const row = (ref, indent) => {
     const it = m.getItem(p, ref), st = m.status(p, ref);
     if (st.state === 'none') return '';
-    if (filter === 'todo' && (st.state === 'complete' || st.state === 'locked')) return '';
+    if (filter === 'todo' && (st.state === 'complete' || st.state === 'locked' || !st.total)) return '';
     if (filter === 'locked' && st.state !== 'locked') return '';
-    return `<button class="list-item" data-ref="${esc(ref)}" ${indent ? 'style="padding-left:18px"' : ''}>${ringSvg(st)}<span>${esc(it.name)}<small>${esc(statusText(st))}${st.fails ? ` · ${st.fails} check off` : ''}</small></span><span class="n">${st.done}/${st.total}</span></button>`;
+    return `<button class="list-item" data-ref="${esc(ref)}" ${indent ? 'style="padding-left:18px"' : ''}>${ringSvg(st)}<span>${esc(it.name)}<small>${esc(statusText(st))}${st.fails ? ` · ${st.fails} check off` : ''}</small></span><span class="n">${st.total ? `${st.done}/${st.total}` : ''}</span></button>`;
   };
   const sec = (title, rows) => { const r = rows.join(''); return r ? `<div class="sec"><h3>${esc(title)}</h3>${r}</div>` : ''; };
   const M = app.scene.M;
   let body = `<div class="row-btns" style="margin-bottom:8px"><button class="btn accent" data-next>Measure next</button>
-    ${['todo', 'all', 'locked'].map((f) => `<button class="chip" data-f="${f}" aria-pressed="${filter === f}">${{ todo: 'To do', all: 'All', locked: 'Locked' }[f]}</button>`).join('')}</div>`;
+    ${['todo', 'all', 'locked'].map((f) => `<button class="chip" data-f="${f}" aria-pressed="${filter === f}">${{ todo: 'Key to do', all: 'All', locked: 'Locked' }[f]}</button>`).join('')}</div>
+    <p class="note" style="margin:0 0 8px">Only the key measurements are needed: each room's length and width wall to wall, the ceiling height once, and one window of each size. Everything else is worked out from them and the plan. The rest are there if you want to check something.</p>`;
   body += sec('House', [row('house')]);
+  body += sec('Rooms and interior doors', p.rooms.flatMap((r) => [row('rm:' + r.id), ...(r.features || []).map((f) => row('ft:' + f.id, true))]));
   for (const w of m.WALL_ORDER) {
     const ops = p.openings.filter((o) => o.wall === w).sort((a, b) => m.spanOnLine(a.dims, M.wallLen(w)).s - m.spanOnLine(b.dims, M.wallLen(w)).s);
     body += sec(`${m.WALLS[w].name} openings`, ops.map((o) => row('op:' + o.id)));
   }
   if (p.structures.length) body += sec('Outdoor', p.structures.map((s) => row('st:' + s.id)));
-  body += sec('Rooms and interior doors', p.rooms.flatMap((r) => [row('rm:' + r.id), ...(r.features || []).map((f) => row('ft:' + f.id, true))]));
   body += sec('Built-ins', p.objects.filter((o) => o.track).map((o) => row('ob:' + o.id)));
   if (!/list-item/.test(body.split('</div>').slice(1).join(''))) body += '<p class="empty">Nothing here.</p>';
-  const w = sheet('Measurements', `${t.done} of ${t.dims} required measured · ${t.locked} of ${t.items} items locked`, body);
+  const w = sheet('Measurements', `${t.done} of ${t.dims} key measurements in · ${t.locked} items locked`, body);
   w.addEventListener('click', (e) => {
     const f = e.target.closest('[data-f]');
     if (f) { w.remove(); openVerifyList(app, f.dataset.f); return; }
@@ -189,6 +190,15 @@ const PRESETS = [
   ['Living', [['Sofa', 84, 38, 34], ['Loveseat', 64, 38, 34], ['Sectional', 112, 88, 34], ['Armchair', 34, 36, 34], ['Coffee table', 48, 24, 18], ['End table', 22, 22, 24], ['TV stand', 60, 18, 24], ['Bookcase', 36, 12, 72]]],
   ['Bedroom', [['Queen bed', 64, 86, 24], ['King bed', 80, 86, 24], ['Full bed', 58, 80, 24], ['Twin bed', 42, 80, 24], ['Nightstand', 24, 18, 26], ['Dresser', 60, 20, 34], ['Chest', 36, 20, 48], ['Desk', 48, 24, 30]]],
   ['Dining and kitchen', [['Dining table', 72, 40, 30], ['Round table 48"', 48, 48, 30], ['Dining chair', 18, 21, 36], ['Bar stool', 17, 17, 30], ['Base cabinet', 36, 24, 34.5, 'cabinet'], ['Upper cabinet', 36, 12, 30, 'cabinet', 54], ['Microwave', 30, 16, 17, 'appliance', 66]]],
+  // [name, width, depth, height, category, bottom above floor]
+  ['Shelving and storage', [
+    ['Bookcase 24"', 24, 12, 72], ['Bookcase 36"', 36, 12, 72], ['Tall bookcase 30"', 30, 12, 84], ['Low bookcase 36"', 36, 12, 30],
+    ['Under-window shelf 36"', 36, 12, 12], ['Under-window shelf 48"', 48, 12, 12],
+    ['Cube shelf 2 x 2', 30, 15, 30], ['Cube shelf 2 x 4', 58, 15, 30], ['Cube shelf 4 x 4', 58, 15, 58],
+    ['Wire shelving 36"', 36, 18, 72], ['Wire shelving 48"', 48, 18, 72], ['Pantry shelving 30"', 30, 16, 72], ['Garage shelving 48 x 24', 48, 24, 72],
+    ['Wall shelf 24"', 24, 8, 1, 'decor', 48], ['Wall shelf 36"', 36, 10, 1.5, 'decor', 54], ['Closet shelf 48"', 48, 12, 1, 'other', 66],
+    ['Under-bed storage', 36, 18, 6, 'other'], ['Under-sink shelf', 22, 16, 14, 'other'],
+  ]],
   ['Windows', [['Curtain panel', 52, 4, 96, 'covering'], ['Roller shade', 36, 3, 80, 'covering', 14], ['Curtain rod', 96, 4, 2, 'covering', 100], ['Valance', 40, 6, 12, 'covering', 94]]],
   ['Other', [['TV 65"', 57, 3, 33, 'decor', 40], ['Rug 8 x 10', 96, 120, 0.5, 'decor'], ['Rug 5 x 8', 60, 96, 0.5, 'decor'], ['Office chair', 26, 26, 40], ['Plant', 18, 18, 48, 'decor'], ['Storage bin', 24, 16, 12, 'other']]],
 ];
@@ -377,7 +387,7 @@ async function finishPng(app, bb, s, inner, pal) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="${bb[0]} ${bb[1]} ${bb[2] - bb[0]} ${(bb[3] - bb[1]) + band / s}">
     <style>${EXPORT_CSS(pal)}</style><rect x="${bb[0]}" y="${bb[1]}" width="${bb[2] - bb[0]}" height="${bb[3] - bb[1] + band / s}" fill="#ffffff"/>${inner}
     <text x="${bb[0] + 24 * k}" y="${bb[3] + 30 * k}" font-size="${22 * k}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="${pal.ink}">${esc(title)}</text>
-    <text x="${bb[0] + 24 * k}" y="${bb[3] + 54 * k}" font-size="${14 * k}" font-family="Barlow, Arial, sans-serif" fill="${pal.muted}">${new Date().toLocaleDateString()} · ${t.done} of ${t.dims} measurements verified · values marked ≈ are plan estimates</text></svg>`;
+    <text x="${bb[0] + 24 * k}" y="${bb[3] + 54 * k}" font-size="${14 * k}" font-family="Barlow, Arial, sans-serif" fill="${pal.muted}">${new Date().toLocaleDateString()} · ${t.done} of ${t.dims} key measurements taken · values marked ≈ are plan estimates</text></svg>`;
   const blob = await svgToPng(svg, W, H);
   await saveBlob(blob, `measureMe-${app.view}-${app.room || 'house'}-${stamp()}.png`);
 }

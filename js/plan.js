@@ -90,7 +90,7 @@ export function dimState(app, ref, key) {
   if (!it || !it.dims || !it.dims[key]) return 'free';
   if (app.kp && app.kp.ref === ref && app.kp.key === key) return 'active';
   if (!m.isMeasured(it.dims[key])) return app.needSet && app.needSet.has(ref + '|' + key) ? 'need' : 'plan';
-  const bad = m.checks(app.p, ref).some((c) => !c.ok);
+  const bad = m.checks(app.p, ref).some((c) => c.ok === false);
   return bad ? 'warn' : 'done';
 }
 
@@ -458,8 +458,17 @@ function roomDims(app, ref, s, pal, faint) {
   if (!r) return '';
   const g = app.scene.rooms.find((x) => x.ref === ref).g;
   let h = '';
+  // the key measurements across the room, where to put the tape
+  for (const sp of r.spans || []) {
+    const ln = m.spanLine(p, r, sp.key);
+    if (!ln) continue;
+    const dx = ln[1][0] - ln[0][0], dy = ln[1][1] - ln[0][1], len = Math.hypot(dx, dy);
+    if (len * s < 24) continue;
+    const u = [dx / len, dy / len];
+    h += dimChain(null, ln[0], u, [-u[1], u[0]], 0, [{ t0: 0, t1: len, label: fmtDim(m.val(r.dims[sp.key])), ref, key: sp.key, state: dimState(app, ref, sp.key) }], s, pal);
+  }
   g.edges.forEach((e) => {
-    if (e.len * s < 18) return;
+    if (e.type === 'open' || e.len * s < 18) return;
     const key = 'e' + e.i;
     h += dimChain(null, e.a, e.u, e.n, 16, [{ t0: 0, t1: e.len, label: fmtDim(e.len), ref, key, state: dimState(app, ref, key) }], s, pal);
   });

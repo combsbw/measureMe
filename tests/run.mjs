@@ -42,11 +42,14 @@ t('signed', () => assert.equal(fmtSigned(-0.125), '−1/8"'));
 const near = (a, b, tol = 0.02) => Math.abs(a - b) <= tol;
 const seed = () => JSON.parse(readFileSync(new URL('../data/seed.json', import.meta.url)));
 
-t('seed: everything unverified', () => {
-  const p = seed();
+t('seed: everything unverified, and only a few key measurements needed', () => {
+  const p = m.migrate(seed());
   const tot = m.totals(p);
   assert.equal(tot.done, 0);
-  assert.ok(tot.dims > 200, 'expected many lock-in dims, got ' + tot.dims);
+  assert.ok(tot.dims >= 20 && tot.dims <= 40, 'expected a short list of key measurements, got ' + tot.dims);
+  const q = m.queue(p);
+  assert.deepEqual(q[0], { ref: 'house', key: 'ceilH' });
+  assert.ok(q.slice(1, 3).every((x) => x.ref.startsWith('rm:')), 'rooms come next');
 });
 t('opening position comes from measured corner', () => {
   const p = seed();
@@ -69,12 +72,16 @@ t('closure check', () => {
   assert.equal(c.diff, 0); assert.ok(c.ok);
 });
 t('status and lock', () => {
-  const p = seed();
-  for (const s of m.slots(p, 'op:F7')) if (s.req) m.setMeasure(p, 'op:F7', s.key, m.val(m.getItem(p, 'op:F7').dims[s.key]));
-  assert.equal(m.status(p, 'op:F7').state, 'complete');
-  m.setLock(p, 'op:F7', true);
-  assert.equal(m.status(p, 'op:F7').state, 'locked');
-  assert.throws(() => m.setMeasure(p, 'op:F7', 'width', 30));
+  const p = m.migrate(seed());
+  const req = m.slots(p, 'op:B5').filter((s) => s.req).map((s) => s.key);
+  assert.deepEqual(req.sort(), ['sill', 'width'], 'one window of each size: width and sill');
+  for (const k of req) m.setMeasure(p, 'op:B5', k, m.val(m.getItem(p, 'op:B5').dims[k]));
+  assert.equal(m.status(p, 'op:B5').state, 'complete');
+  m.setLock(p, 'op:B5', true);
+  assert.equal(m.status(p, 'op:B5').state, 'locked');
+  assert.throws(() => m.setMeasure(p, 'op:B5', 'width', 30));
+  // nothing required on the front door: plan sizes are fine for planning
+  assert.equal(m.slots(p, 'op:F7').filter((s) => s.req).length, 0);
 });
 t('rooms and objects follow a measured house', () => {
   const p = seed();
@@ -126,10 +133,16 @@ t('update: add object and plan change, never overwrite a measurement', () => {
   assert.ok(p.appliedUpdates.includes('u-test'));
 });
 
-t('house locks with four walls; diagonals optional', () => {
-  const p = seed();
+t('house: the ceiling height is the key measurement; walls and diagonals optional', () => {
+  const p = m.migrate(seed());
   for (const k of ['back', 'right', 'front', 'left']) m.setMeasure(p, 'house', k, m.val(p.house.dims[k]));
+  assert.equal(m.status(p, 'house').state, 'partial');
+  m.setMeasure(p, 'house', 'ceilH', 107.75);
   assert.equal(m.status(p, 'house').state, 'complete');
+  // every room with the plan ceiling follows it, and goes back when it is cleared
+  assert.ok(p.rooms.every((r) => m.val(r.dims.h) === 107.75));
+  m.clearMeasure(p, 'house', 'ceilH');
+  assert.ok(p.rooms.every((r) => m.val(r.dims.h) === 108));
   m.setMeasure(p, 'house', 'sqA', 120.125);
   assert.ok(m.checks(p, 'house').some((c) => /Corner A/.test(c.label) && c.ok));
   m.setMeasure(p, 'house', 'sqB', 120.5);
@@ -352,7 +365,7 @@ t('calculations use tape values where there are some and plan values for the res
   assert.equal(A.basis, 'verified'); assert.equal(A.base[0], 911.75 - 476 - 36.5);
 });
 t('an unrelated measurement keeps a ruler\'s analysis, a related one refreshes it', () => {
-  const p = seed();
+  const p = m.migrate(seed());
   const r = { id: 'ck', kind: 'ruler', view: 'plan', ctx: null, pts: [{ hc: 'D' }, { op: 'F7', s: 's', q: 'out' }] };
   p.rulers.push(r);
   const A1 = analyzeRuler(p, r);
@@ -817,6 +830,66 @@ t('guide: every step has a picture, lines that match its callouts, and no broken
     for (const [k] of s.lines) if (k) assert.ok(nums.has(k), `${s.title}: callout ${k} is in the picture`);
     assert.equal(nums.size, s.lines.filter(([k]) => k).length, `${s.title}: every callout has a line`);
   }
+});
+t('key spans: a room length stretches the plan through its walls, and comes back when cleared', () => {
+  const p = m.migrate(seed());
+  const bb = (id) => m.roomGeom(p, p.rooms.find((r) => r.id === id)).bbox;
+  const pbr0 = bb('pbr'), liv0 = bb('liv'), fam0 = bb('fam');
+  const isl = p.objects.find((o) => o.id === 'fx1'), ix0 = isl.x;
+  m.setMeasure(p, 'rm:pbr', 'kx', 198.5);
+  const pbr1 = bb('pbr'), liv1 = bb('liv');
+  assert.ok(Math.abs(pbr1[2] - pbr1[0] - 198.5) < 0.01, 'bedroom is as measured');
+  assert.ok(Math.abs((liv1[0] - pbr1[2]) - (liv0[0] - pbr0[2])) < 0.05, 'the wall between keeps its thickness');
+  assert.ok(Math.abs(bb('fam')[2] - fam0[2]) < 0.01, 'the outside of the house stays put');
+  assert.ok(isl.x > ix0, 'items between the walls move with them');
+  // a span across the open kitchen and dining
+  m.setMeasure(p, 'rm:kit', 'kx', 316);
+  const sl = m.spanLine(p, p.rooms.find((r) => r.id === 'kit'), 'kx');
+  assert.ok(Math.abs(m.dist(sl[0], sl[1]) - 316) < 0.01);
+  assert.ok(m.checks(p, 'rm:kit').some((c) => c.ok == null && Math.abs(c.diff - 3) < 0.01), 'shows how far the plan was off');
+  m.clearMeasure(p, 'rm:kit', 'kx'); m.clearMeasure(p, 'rm:pbr', 'kx');
+  assert.deepEqual(bb('pbr').map((v) => +v.toFixed(3)), pbr0.map((v) => +v.toFixed(3)));
+  assert.ok(Math.abs(isl.x - ix0) < 1e-3, 'items come back too');
+});
+t('key spans: every one is a real wall-to-wall line inside the house', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  let n = 0;
+  for (const r of p.rooms) for (const sp of r.spans) {
+    const ln = m.spanLine(p, r, sp.key);
+    assert.ok(ln && ln.flat().every(Number.isFinite), r.id + ' ' + sp.key);
+    const len = m.dist(ln[0], ln[1]);
+    assert.ok(Math.abs(len - r.dims[sp.key].plan) < 0.1, `${r.id} ${sp.key} plan matches its line`);
+    for (const q of ln) assert.ok(q[0] > 0 && q[0] < sc.M.L && q[1] > 0 && q[1] < sc.M.D);
+    // both ends sit on a wall face
+    for (const q of ln) assert.ok(sc.rooms.some((x) => x.g.edges.some((e) => e.type !== 'open' && Math.abs((q[0] - e.a[0]) * e.n[0] + (q[1] - e.a[1]) * e.n[1]) < 0.05 && (q[0] - e.a[0]) * e.u[0] + (q[1] - e.a[1]) * e.u[1] >= -0.05 && (q[0] - e.a[0]) * e.u[0] + (q[1] - e.a[1]) * e.u[1] <= e.len + 0.05)), `${r.id} ${sp.key} ends on a wall`);
+    n++;
+  }
+  assert.ok(n >= 30);
+});
+t('same-size windows: measure one, the rest follow; positions stay optional', () => {
+  const p = m.migrate(seed());
+  const f1 = p.openings.find((o) => o.id === 'F1');
+  assert.equal(f1.group, p.openings.find((o) => o.id === 'B5').group);
+  m.setMeasure(p, 'op:F5', 'width', 35.5);
+  assert.equal(m.val(f1.dims.width), 35.5);
+  assert.equal(m.doneBy(p, m.getItem(p, 'op:B5'), 'width').id, 'F5');
+  assert.equal(m.status(p, 'op:B5').done, 1, 'the lead counts a sibling\'s measurement');
+  assert.ok(m.slots(p, 'op:F1').every((s) => !s.req));
+  m.clearMeasure(p, 'op:F5', 'width');
+  assert.equal(m.val(f1.dims.width), 36);
+});
+t('center on wall: between a doorway and the corner, not the whole side', () => {
+  const p = m.migrate(seed());
+  const sc = m.derive(p);
+  const e = sc.rooms.find((x) => x.item.id === 'pbr').g.edges[1];
+  const sp = m.wallSpaces(p, sc, e);
+  assert.equal(sp.length, 2, 'a door splits the wall');
+  const c = m.wallCenter(p, sc, e, sp[1][0] + 5, 30);
+  assert.ok(Math.abs(c - (sp[1][0] + sp[1][1]) / 2) < 1e-6);
+  assert.ok(Math.abs(c - e.len / 2) > 5, 'not the middle of the whole wall');
+  // too wide for the short side: the long side
+  assert.ok(Math.abs(m.wallCenter(p, sc, e, 10, 60) - (sp[1][0] + sp[1][1]) / 2) < 1e-6);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

@@ -674,7 +674,7 @@ export function analyzeRuler(p, r) {
     .map((id) => p.objects.find((o) => o.id === id)).filter((o) => o && !o.track).map((o) => o.name);
   // checks that fail on items the result depends on
   const fails = [];
-  for (const ref of [...new Set(deps.map((d) => d.ref))]) for (const c of m.checks(p, ref)) if (!c.ok) fails.push({ ref, label: `${depLabel(p, ref, '').name}: ${c.label}`, diff: c.diff });
+  for (const ref of [...new Set(deps.map((d) => d.ref))]) for (const c of m.checks(p, ref)) if (c.ok === false) fails.push({ ref, label: `${depLabel(p, ref, '').name}: ${c.label}`, diff: c.diff });
   const firstLeg = (d) => { const i = d.legs.indexOf(true); return i < 0 ? 99 : i; };
   const needs = deps.filter((d) => !d.measured).sort((a, b) => firstLeg(a) - firstLeg(b));
   const legState = base.map((_, i) => (legLoose[i] ? 'sketch' : needs.some((d) => d.legs[i]) ? 'est' : 'ok'));

@@ -18,16 +18,16 @@ export const CATS = [['furniture', 'Furniture'], ['cabinet', 'Cabinet'], ['appli
 export function ringSvg(st) {
   if (st.state === 'none') return '';
   const r = 8, c = 2 * Math.PI * r;
-  const frac = st.total ? st.done / st.total : 0;
+  const frac = st.total ? st.done / st.total : st.state === 'complete' ? 1 : 0;
   if (st.state === 'locked') return `<svg class="ring locked" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor" style="color:var(--ink)"/><rect x="6.2" y="9" width="7.6" height="6" rx="1.2" fill="var(--surface)"/><path d="M7.6 9V7.4a2.4 2.4 0 0 1 4.8 0V9" fill="none" stroke="var(--surface)" stroke-width="1.6"/></svg>`;
   if (frac >= 1) return `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="var(--ok)"/><path d="M6 10.4l2.7 2.7L14 7.6" fill="none" stroke="var(--surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return `<svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="${r}"/><circle class="fg" cx="10" cy="10" r="${r}" stroke-dasharray="${(frac * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 10 10)"/></svg>`;
 }
 export function statusText(st) {
   if (st.state === 'locked') return 'Locked';
-  if (st.state === 'complete') return 'Measured · ready to lock';
-  if (st.state === 'partial') return `${st.done} of ${st.total} measured`;
-  if (st.state === 'plan') return 'Not measured';
+  if (st.state === 'complete') return st.total ? 'Key measurements in' : 'Measured';
+  if (st.state === 'partial') return `${st.done} of ${st.total} key measurements`;
+  if (st.state === 'plan') return st.total ? 'Not measured' : 'Plan sizes · optional';
   return '';
 }
 export function kindLabel(p, it) {
@@ -45,11 +45,15 @@ const when = (iso) => { try { return new Date(iso).toLocaleDateString(undefined,
 function mrow(app, ref, it, s) {
   const d = it.dims[s.key];
   const meas = m.isMeasured(d);
+  // set by another measurement: a same-size window, or the house ceiling height
+  const via = !meas && d.from ? (d.from === 'house' ? 'house ceiling' : d.from) : null;
   const active = app.kp && app.kp.ref === ref && app.kp.key === s.key;
-  return `<button class="mrow ${meas ? 'done' : 'plan'}" data-dim="${esc(ref)}|${s.key}" ${active ? 'style="background:var(--surface2)"' : ''}>
-    <span class="dot ${meas ? 'done' : ''} ${s.req ? '' : 'opt'}"></span>
-    <span class="lbl">${esc(s.label)}<small>${meas ? `Measured ${when(d.at)}${d.hist && d.hist.length ? ` · ${d.hist.length} earlier` : ''}` : esc(s.hint || (s.req ? 'Needed to lock in' : 'Optional'))}</small></span>
-    <span class="v">${meas ? fmtFtIn(d.val) : '≈ ' + fmtFtIn(d.plan)}<small>${meas ? (Math.abs(d.val - d.plan) >= 1 / 16 ? `plan ${fmtSigned(d.val - d.plan)}` : 'matches plan') : 'plan'}</small></span>${CHEV}</button>`;
+  const how = meas && d.how === 'base' ? ' · between baseboards' : '';
+  const plan0 = d.p0 != null ? d.p0 : d.plan;
+  return `<button class="mrow ${meas || via ? 'done' : 'plan'}" data-dim="${esc(ref)}|${s.key}" ${active ? 'style="background:var(--surface2)"' : ''}>
+    <span class="dot ${meas || via ? 'done' : ''} ${s.req ? '' : 'opt'}"></span>
+    <span class="lbl">${esc(s.label)}<small>${meas ? `Measured ${when(d.at)}${how}${d.hist && d.hist.length ? ` · ${d.hist.length} earlier` : ''}` : esc(s.hint || (s.req ? 'Key measurement' : 'Optional'))}</small></span>
+    <span class="v">${meas ? fmtFtIn(d.val) : via ? fmtFtIn(d.plan) : '≈ ' + fmtFtIn(d.plan)}<small>${meas ? (Math.abs(d.val - d.plan) >= 1 / 16 ? `plan ${fmtSigned(d.val - d.plan)}` : 'matches plan') : via ? `from ${esc(via)}${Math.abs(d.plan - plan0) >= 1 / 16 ? ` · plan ${fmtSigned(d.plan - plan0)}` : ''}` : 'plan'}</small></span>${CHEV}</button>`;
 }
 
 function measureSection(app, ref, it) {
@@ -58,10 +62,15 @@ function measureSection(app, ref, it) {
   const st = m.status(app.p, ref);
   let h = '';
   const groups = [...new Set(sl.map((s) => s.group))];
+  const T = m.trimSpec(app.p);
   for (const g of groups) {
     const rows = sl.filter((s) => s.group === g);
-    const done = rows.filter((s) => s.req && m.isMeasured(it.dims[s.key])).length, need = rows.filter((s) => s.req).length;
-    h += `<div class="sec"><h3>${esc(g)}<span>${need ? `${done}/${need}` : 'optional'}</span></h3>${rows.map((s) => mrow(app, ref, it, s)).join('')}</div>`;
+    const done = rows.filter((s) => s.req && m.doneBy(app.p, it, s.key)).length, need = rows.filter((s) => s.req).length;
+    const many = rows.length > 3 && !need;
+    const note = it.kind === 'room' && g === 'Key measurements' ? `<p class="note" style="margin:0 0 4px">Tape wall to wall just above the baseboard (drywall to drywall), along the line shown on the plan. Taping on the floor between the baseboards works too: pick that in the keypad and ${fmtFtIn(2 * T.bt)} is added for them. Everything else in the room is worked out from these.</p>` : '';
+    const body = note + rows.map((s) => mrow(app, ref, it, s)).join('');
+    h += many ? `<details class="sec"><summary><h3 style="display:inline">${esc(g)}</h3> <span class="note">${rows.filter((s) => m.isMeasured(it.dims[s.key])).length ? rows.filter((s) => m.isMeasured(it.dims[s.key])).length + ' measured' : rows.length + ', only if you need them'}</span></summary>${body}</details>`
+      : `<div class="sec"><h3>${esc(g)}<span>${need ? `${done}/${need}` : 'optional'}</span></h3>${body}</div>`;
   }
   // the same window, door or cabinet measured elsewhere: copy its sizes in one go
   const sk = m.sizeKeys(app.p, ref);
@@ -72,11 +81,13 @@ function measureSection(app, ref, it) {
   const ck = m.checks(app.p, ref);
   if (ck.length) {
     h += `<div class="sec"><h3>Checks<span>tolerance ${fmtFtIn((app.p.settings && app.p.settings.tol) || 0.25)}</span></h3>` +
-      ck.map((c) => `<div class="check ${c.ok ? 'ok' : 'bad'}"><span>${esc(c.label)}${c.note ? `<small>${esc(c.note)}</small>` : ''}</span><b>${c.ok ? '✓ ' : ''}${fmtSigned(c.diff)}</b></div>`).join('') + '</div>';
+      ck.map((c) => `<div class="check ${c.ok == null ? 'info' : c.ok ? 'ok' : 'bad'}"><span>${esc(c.label)}${c.note ? `<small>${esc(c.note)}</small>` : ''}</span><b>${c.ok ? '✓ ' : ''}${fmtSigned(c.diff)}</b></div>`).join('') + '</div>';
   }
   if (st.state === 'locked') h += `<div class="lockbar"><p>${LOCK.replace('class="ic"', 'class="ic" style="vertical-align:-4px"')} Locked ${it.lockedAt ? when(it.lockedAt) : ''}. Values are protected.</p><button class="btn small" data-a="unlock" data-ref="${esc(ref)}">Unlock</button></div>`;
-  else if (st.state === 'complete') h += `<div class="lockbar"><p>All required measurements are in${st.fails ? `, but ${st.fails} check${st.fails > 1 ? 's are' : ' is'} out of tolerance` : ''}.</p><button class="btn small primary" data-a="lock" data-ref="${esc(ref)}">${LOCK} Lock in</button></div>`;
-  else h += `<div class="lockbar"><p>${st.done} of ${st.total} measured. Lock-in needs all of them.</p><button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure next</button></div>`;
+  else if (st.state === 'complete' && !st.total) h += `<div class="lockbar"><p>Nothing here is a key measurement${sl.some((s) => it.dims[s.key] && it.dims[s.key].from && !m.isMeasured(it.dims[s.key])) ? '; its sizes follow a measured one' : ''}. Lock it to protect what you measured.</p><button class="btn small primary" data-a="lock" data-ref="${esc(ref)}">${LOCK} Lock in</button></div>`;
+  else if (!st.total) h += `<div class="lockbar"><p>No key measurements here: the plan sizes are good enough for planning. Measure any of them if you want to check.</p></div>`;
+  else if (st.state === 'complete') h += `<div class="lockbar"><p>Key measurements are in${st.fails ? `, but ${st.fails} check${st.fails > 1 ? 's are' : ' is'} out of tolerance` : ''}.</p><button class="btn small primary" data-a="lock" data-ref="${esc(ref)}">${LOCK} Lock in</button></div>`;
+  else h += `<div class="lockbar"><p>${st.done} of ${st.total} key measurements in.</p><button class="btn small accent" data-a="next-in" data-ref="${esc(ref)}">Measure next</button></div>`;
   return h;
 }
 
@@ -109,7 +120,8 @@ function roomExtras(app, ref, r) {
   const open = (app.p.lists || []).filter((x) => x.space === r.id && !x.done).length;
   btns.push(`<button class="btn" data-a="lists" data-ref="${ref}">List${open ? ` <b class="cnt">${open}</b>` : ''}</button>`);
   h += `<div class="row-btns" style="margin-top:6px">${btns.join('')}</div>`;
-  h += `<p class="note">${fmtFtIn(g.bbox[2] - g.bbox[0])} × ${fmtFtIn(g.bbox[3] - g.bbox[1])} overall · ${Math.round(g.area / 144)} sq ft · corners are numbered on the plan</p>`;
+  const bt2 = 2 * m.trimSpec(app.p).bt;
+  h += `<p class="note">${fmtFtIn(g.bbox[2] - g.bbox[0])} × ${fmtFtIn(g.bbox[3] - g.bbox[1])} wall to wall · ${fmtFtIn(g.bbox[2] - g.bbox[0] - bt2)} × ${fmtFtIn(g.bbox[3] - g.bbox[1] - bt2)} on the floor between baseboards · ${Math.round(g.area / 144)} sq ft</p>`;
   h += '\u0000';
   const seen = new Map();
   g.edges.forEach((e) => m.holesOnEdge(sc, e, sc.M.ext).forEach((ho) => { if (!seen.has(ho.ref)) seen.set(ho.ref, e.i); }));
@@ -282,9 +294,9 @@ function placeSection(app, ref, o) {
       ${B('SW', -135, 'Into the front left corner')}${B('S', 180, 'To the front')}${B('SE', 135, 'Into the front right corner')}
     </div>
     <div class="placemore">
-      ${wall ? `<button class="chip" data-a="place" data-v="wall">Center on wall</button>` : ''}
+      ${wall ? `<button class="chip" data-a="place" data-v="wall" title="Centers it in the wall space it is in: between a doorway and the corner, or the whole wall when there is no door">Center on wall</button>` : ''}
       ${win ? `<button class="chip" data-a="place" data-v="window">Center on window</button>` : ''}
-      <p class="note">Arrows push it against the wall or item that way (up is the back of the house on the plan). The middle centers it. Gaps show on the plan as it moves; tap one to type it.</p>
+      <p class="note">Arrows push it against the wall or item that way (up is the back of the house on the plan). The middle centers it. Center on wall centers it in the wall space it is in, between a doorway and the corner. Gaps show on the plan as it moves; tap one to type it.</p>
     </div></div></div>`;
 }
 
@@ -371,7 +383,7 @@ export function bindInspector(app, el) {
     if (a === 'close') { if (app.sel && app.room && app.sel !== 'rm:' + app.room) app.select(null); else if (app.room) app.unfocus(); else app.select(null); }
     else if (a === 'lock') app.lock(ref);
     else if (a === 'unlock') app.unlock(ref);
-    else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.isMeasured(m.getItem(p, ref).dims[s.key])); if (sl) app.openDim(ref, sl.key); }
+    else if (a === 'next-in') { const sl = m.slots(p, ref).find((s) => s.req && !m.doneBy(p, m.getItem(p, ref), s.key)) || m.slots(p, ref).find((s) => !m.doneBy(p, m.getItem(p, ref), s.key)); if (sl) app.openDim(ref, sl.key); }
     else if (a === 'focus') app.focusRoom(ref.slice(3));
     else if (a === 'copy-sizes') openCopySizes(app, ref);
     else if (a === 'place') app.placeItem(ref, t.dataset.v);

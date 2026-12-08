@@ -647,3 +647,18 @@ p .loadbar { display: inline-block; width: 160px; vertical-align: middle; margin
   .tour-ct b { font-size: 16px; }
   .tour-ct small { font-size: 11.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 }
+
+/* how a room was measured: wall to wall, or on the floor between baseboards */
+.kp-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 2px; }
+.kp-mode button { display: grid; gap: 1px; text-align: left; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.kp-mode button b { font: 600 13px/1.2 var(--font); }
+.kp-mode button small { font-size: 11.5px; color: var(--muted); line-height: 1.25; }
+.kp-mode button[aria-checked="true"] { border-color: var(--ink); background: var(--surface2); box-shadow: inset 0 0 0 1px var(--ink); }
+.kp-plan small { color: var(--muted); }
+@media (max-height: 760px) { .kp-mode button small { display: none; } }
+.check.info b { color: var(--ink); }
+details.sec > summary { cursor: pointer; list-style: none; padding: 2px 0 6px; }
+details.sec > summary::-webkit-details-marker { display: none; }
+details.sec > summary h3 { margin: 0; }
+details.sec > summary::before { content: '▸ '; color: var(--muted); }
+details.sec[open] > summary::before { content: '▾ '; }
