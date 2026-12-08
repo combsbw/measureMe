@@ -32,6 +32,7 @@ An offline web app for measuring, verifying and planning the Giant Sequoia house
 - **Main panel.** The panel drawn as breakers, odd positions down the left and even down the right, each with its circuit number, size, name and load. Pick any device, appliance, room or circuit and the breakers it is tied to light up (on the panel and in its details, under At the panel) and their wiring is drawn on the plan; tap a breaker to trace it. Panel options set the number of spaces, what each breaker shows, and what else lights up with a pick (the circuits of the lights a switch runs, everything in the same room, the wiring). Move breakers to match your panel door, and from a circuit add or remove items by tapping them on the plan.
 - **Receptacle height.** Ordinary wall receptacles all sit at one height, just under the window casing until you measure one; set it once in the Electric view and they all move.
 - **Electrical layer.** The Electrical chip shows outlets, switches, lights and vents on the plan, as cover plates and grilles on the walls (inside and outside), and as plates, lights and grilles in 3D. The Lights chip beside it hides the lights, fans and ceiling alarms and leaves the receptacles, switches and registers.
+- **Grid.** The Grid chip in every view lays graph paper over the drawing: major lines every 1' and minor lines every 6" to start, counted from the back-left corner (A) on the plan, from the corner and the floor on a wall, and on the floor in 3D. The size chip next to it opens sliders and boxes to type both sizes, a few presets, and a switch for the minor lines.
 - **Center on wall.** In an item's details, Center on wall centers it in the wall space it stands in: between a doorway (and its casing) and the corner, or the whole wall when there is no door. Windows don't break up the wall space.
 - **Shelving and storage.** Add an item has bookcases, low under-window shelves (12" tall, under the 16" sills), cube shelves, wire and pantry shelving, wall and closet shelves, and under-bed and under-sink storage.
 - **Pinned in place.** Cabinets, the kitchen island, built-ins and every outlet, switch, light and vent start pinned, so a drag or a tap on the Move it pad does not shift them by accident. You can still measure them. Unpin one from its details (or from the message when you try to drag it). Items you add start unpinned; a device you add pins itself once you move on.
@@ -46,6 +47,7 @@ An offline web app for measuring, verifying and planning the Giant Sequoia house
 | `index.html`, `css/`, `js/` | The app (plain ES modules, no build step) |
 | `js/model.js` | Data model, lock-in slots, geometry, checks (also runs in Node) |
 | `js/measure.js` | Length parser and formatter |
+| `js/grid.js` | The graph-paper grid and its sizes panel |
 | `js/keyplan.js` | The key measurements for this house: each room's wall-to-wall spans |
 | `js/listmodel.js`, `js/lists.js`, `js/media.js` | Lists: data and merging (also runs in Node), the drawer, and the on-device photo store |
 | `js/tour.js` | The guide (Menu → Guide): illustrated steps drawn as small screens |

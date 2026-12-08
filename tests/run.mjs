@@ -10,6 +10,7 @@ import { measureGuide } from '../js/guide.js';
 import { mergeProject, undoMerge, mergeListLines, receiptCount } from '../js/merge.js';
 import * as E from '../js/elec.js';
 import * as G from '../js/tour.js';
+import * as GR from '../js/grid.js';
 
 let n = 0;
 const t = (name, fn) => { try { fn(); n++; } catch (e) { console.error('FAIL', name, '\n ', e.message); process.exitCode = 1; } };
@@ -890,6 +891,23 @@ t('center on wall: between a doorway and the corner, not the whole side', () => 
   assert.ok(Math.abs(c - e.len / 2) > 5, 'not the middle of the whole wall');
   // too wide for the short side: the long side
   assert.ok(Math.abs(m.wallCenter(p, sc, e, 10, 60) - (sp[1][0] + sp[1][1]) / 2) < 1e-6);
+});
+t('grid: 1 ft major and 6 in minor by default, minor lines can be turned off', () => {
+  const app = { ui: {} };
+  assert.equal(GR.gridLines(app, 0, 0, 120, 60), null, 'off until turned on');
+  app.ui.grid = { on: true };
+  const g = GR.gridLines(app, 0, 0, 120, 60);
+  assert.equal(g.major.length, 11 + 6, 'a line every foot');
+  assert.equal(g.minor.length, 10 + 5, 'the half feet in between');
+  app.ui.grid = { on: true, minorOn: false };
+  assert.equal(GR.gridLines(app, 0, 0, 120, 60).minor.length, 0);
+  app.ui.grid = { on: true, major: 24, minor: 12 };
+  assert.equal(GR.gridLines(app, 0, 0, 120, 60).major.length, 6 + 3);
+  // on screen: too fine to see is left out, never thousands of lines
+  app.ui.grid = { on: true };
+  const svg = GR.gridSvg(app, [0, 0, 912, 360], 0.4, { ink: '#000' });
+  assert.equal((svg.match(/<path/g) || []).length, 1, 'minor lines skipped when they would be under 5 px apart');
+  assert.ok((svg.match(/M/g) || []).length < 200);
 });
 
 console.log(`${n} tests passed${process.exitCode ? ', some failed' : ''}`);

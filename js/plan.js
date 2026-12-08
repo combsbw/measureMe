@@ -7,6 +7,7 @@ import { dragRing, rulerPts, rulerSvg, snapMarker, snapPlan, draftSvg, toolDown,
 import { measureGuide, guideSvg } from './guide.js';
 import { devicesSvg } from './elecdraw.js';
 import { snapDevice } from './elec.js';
+import { gridSvg } from './grid.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const P = (pt) => `${pt[0].toFixed(2)},${pt[1].toFixed(2)}`;
@@ -644,6 +645,7 @@ export class PlanView {
     const pal = palette(false);
     this.svg.style.background = pal.canvas;
     let h = drawPlan(app, this.pz.s, pal);
+    h += gridSvg(app, this.pz.viewBox(), this.pz.s, pal);
     // while a measurement is being typed, show exactly where it is taken
     if (app.kp) { const g = measureGuide(app, app.kp.ref, app.kp.key); if (g && g.view === 'plan') h += guideSvg(g, 1 / this.pz.s, pal); }
     this.svg.innerHTML = h;

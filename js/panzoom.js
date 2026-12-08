@@ -28,6 +28,11 @@ export class PanZoom {
     if (!ok) return;
     this.el.setAttribute('viewBox', `${this.cx - w / 2 / this.s} ${this.cy - h / 2 / this.s} ${w / this.s} ${h / this.s}`);
   }
+  // the whole world box in view (including under the sheet)
+  viewBox() {
+    const { w, h } = this.size();
+    return [this.cx - w / 2 / this.s, this.cy - h / 2 / this.s, this.cx + w / 2 / this.s, this.cy + h / 2 / this.s];
+  }
   // visible world box (excluding the area under the sheet)
   visible() {
     const { w, h } = this.size(); const ins = this.insets();

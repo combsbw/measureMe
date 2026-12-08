@@ -5,6 +5,7 @@ import { plateSvg } from './elecdraw.js';
 import { DEV, deviceShown } from './elec.js';
 import { fmtDim } from './measure.js';
 import { PanZoom } from './panzoom.js';
+import { gridSvg } from './grid.js';
 import { palette, dimChain, dimState } from './plan.js';
 import { dragRing, elevFrame, sameCtx, rulerSvg, snapMarker, snapElev, rulerPts, draftSvg, toolDown, toolMove, toolUp, toolHold, toolTap, rulerBasis } from './ruler.js';
 import { measureGuide, guideSvg, guideCtxMatches } from './guide.js';
@@ -370,6 +371,7 @@ export class ElevView {
     const pal = palette(false);
     this.svg.style.background = pal.canvas;
     let h = drawElev(this.app, this.pz.s, pal).h;
+    h += gridSvg(this.app, this.pz.viewBox(), this.pz.s, pal);
     const app = this.app;
     if (app.kp) { const ctx = elevCtx(app), g = measureGuide(app, app.kp.ref, app.kp.key, ctx); if (guideCtxMatches(g, ctx)) h += guideSvg(g, 1 / this.pz.s, pal); }
     this.svg.innerHTML = h;

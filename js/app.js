@@ -15,6 +15,7 @@ import { gcMedia } from './media.js';
 import { mediaIds } from './listmodel.js';
 import { renderElecHome, bindElec, openAddDevice } from './elecui.js';
 import { isDevice, devicesOn, sortedCircuits, circuitColor, usesPower } from './elec.js';
+import { gridChips, toggleGridPanel } from './grid.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -27,7 +28,7 @@ const PREFS_KEY = 'mm-ui';
 const app = {
   p: null, scene: null, sel: null, room: null, view: 'plan', kp: null, dragTemp: null,
   tool: null, mdraft: null, mstart: null, mpreview: null, rulerEdit: null, rulerPick: null, calc: null, needSet: null,
-  ui: { color: 'status', elevWall: 'front', elevEdge: 0, objects: true, elecLinks: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
+  ui: { grid: { on: false, major: 12, minor: 6, minorOn: true }, color: 'status', elevWall: 'front', elevEdge: 0, objects: true, elecLinks: true, d3: { shell: true, roof: false, ceiling: false, labels: true }, theme: 'system' },
   sheet: 'peek', undo: [], redo: [], photos: [],
 };
 window.__mm = app;
@@ -578,10 +579,10 @@ function renderCtx() {
     const cur = app.sel && app.sel.startsWith('ci:') ? app.sel.slice(3) : null;
     h += `<button class="chip" data-c="ckt" data-v="" aria-pressed="${!cur}">All circuits</button>`;
     h += sortedCircuits(p).map((c) => `<button class="chip ckt-chip" data-c="ckt" data-v="${esc(c.id)}" aria-pressed="${cur === String(c.id)}" title="${esc(c.name)}"><i class="cdot" style="background:${circuitColor(c.id)}"></i>${esc(c.id)}</button>`).join('');
-    h += `<span class="ctx-sep"></span>`+ lightsChip + `<button class="chip" data-c="links" aria-pressed="${app.ui.elecLinks !== false}">Switch legs</button><button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip;
+    h += `<span class="ctx-sep"></span>`+ lightsChip + `<button class="chip" data-c="links" aria-pressed="${app.ui.elecLinks !== false}">Switch legs</button><button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + rulersChip + gridChips(app);
   } else if (app.view === 'plan') {
     h += `<button class="chip" data-c="color" data-v="status" aria-pressed="${app.ui.color === 'status'}">Status</button><button class="chip" data-c="color" data-v="finish" aria-pressed="${app.ui.color === 'finish'}">Colors</button>`;
-    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + elecChip + rulersChip;
+    h += `<button class="chip" data-c="objects" aria-pressed="${app.ui.objects !== false}">Items</button>` + elecChip + rulersChip + gridChips(app);
     if (room) h += `<span class="ctx-sep"></span><button class="chip" data-c="view" data-v="elev">Walls</button><button class="chip" data-c="view" data-v="3d">3D</button>`;
   } else if (app.view === 'elev') {
     if (room) {
@@ -590,12 +591,12 @@ function renderCtx() {
     } else {
       h += `<span class="ctx-label">Seen from outside</span>` + [['front', 'Front'], ['right', 'Right end'], ['back', 'Back'], ['left', 'Left end']].map(([w, n]) => `<button class="chip" data-c="wall" data-v="${w}" aria-pressed="${app.ui.elevWall === w}">${n}</button>`).join('');
     }
-    h += '<span class="ctx-sep"></span>' + elecChip + rulersChip;
+    h += '<span class="ctx-sep"></span>' + elecChip + rulersChip + gridChips(app);
   } else {
     const d = app.ui.d3;
     if (!room) h += `<button class="chip" data-c="d3" data-v="shell" aria-pressed="${d.shell}">Siding</button><button class="chip" data-c="d3" data-v="roof" aria-pressed="${d.roof}">Roof</button>`;
     h += `<button class="chip" data-c="d3" data-v="dims" aria-pressed="${!!d.dims}">Sizes</button><button class="chip" data-c="d3" data-v="ceiling" aria-pressed="${d.ceiling}">Ceiling</button><button class="chip" data-c="d3" data-v="labels" aria-pressed="${d.labels}">Labels</button>`;
-    h += elecChip + `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip;
+    h += elecChip + `<span class="ctx-sep"></span><button class="chip" data-c="top">Top view</button><button class="chip" data-c="angle">Angled</button>` + rulersChip + gridChips(app);
   }
   bar.innerHTML = h;
   const pr = bar.querySelector('[data-c="edge"][aria-pressed="true"],[data-c="wall"][aria-pressed="true"],[data-c="ckt"][aria-pressed="true"]');
@@ -725,6 +726,8 @@ async function boot() {
     else if (c === 'links') { app.ui.elecLinks = app.ui.elecLinks === false; app.render(); }
     else if (c === 'ck-done') { app.ui.ckPick = null; app.render(); }
     else if (c === 'lights') app.commit(app.p.settings.showLights !== false ? 'Hide lights' : 'Show lights', (pp) => { pp.settings.showLights = pp.settings.showLights === false; });
+    else if (c === 'grid') { const on = !(app.ui.grid && app.ui.grid.on); app.ui.grid = Object.assign({}, app.ui.grid, { on }); if (!on) { const gp = document.getElementById('gridPanel'); if (gp) gp.remove(); } app.render(); }
+    else if (c === 'grid-set') toggleGridPanel(app);
     else if (c === 'devices') app.commit(app.p.settings.showDevices ? 'Hide electrical' : 'Show electrical', (pp) => { pp.settings.showDevices = !pp.settings.showDevices; });
     else if (c === 'rulers') app.commit((app.p.settings.showRulers !== false) ? 'Hide rulers' : 'Show rulers', (pp) => { pp.settings.showRulers = pp.settings.showRulers === false; });
     else if (c === 'tool-off') app.setTool(null);

@@ -21,6 +21,7 @@ import * as m from './model.js';
 import { rulerPts, elevFrame, rulerBasis, planPoint, point3, heightOf, dist3 } from './ruler.js';
 import { fmtDim } from './measure.js';
 import { DEV, isLight, snapDevice, deviceShown } from './elec.js';
+import { gridLines } from './grid.js';
 
 const col = (hex) => new THREE.Color(hex);
 // the floor-plan part of a 3D point (where it is, not how high)
@@ -206,6 +207,28 @@ export class View3D {
     const shell = ui.shell && !focus, roof = ui.roof && !focus;
     const selCol = getComputedStyle(document.documentElement).getPropertyValue('--sel').trim() || '#DB540D';
 
+    // graph-paper grid on the floor
+    {
+      const fr = focus && roomsShown[0] ? roomsShown[0].g.bbox : null;
+      const pad = fr ? 24 : 48;
+      const bx = fr ? [fr[0] - pad, fr[1] - pad, fr[2] + pad, fr[3] + pad] : [-pad, -pad, M.L + pad, M.D + pad];
+      const gl = gridLines(app, bx[0], bx[1], bx[2], bx[3]);
+      if (gl) {
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (!document.documentElement.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches);
+        const add = (segs, op) => {
+          if (!segs.length) return;
+          const pos = new Float32Array(segs.length * 6);
+          segs.forEach((q, i) => pos.set([q[0], 0.35, q[1], q[2], 0.35, q[3]], i * 6));
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          const ln = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: dark ? '#e9efe9' : '#16201a', transparent: true, opacity: op, depthWrite: false }));
+          ln.renderOrder = 2;
+          G.add(ln);
+        };
+        add(gl.minor, 0.18);
+        add(gl.major, 0.42);
+      }
+    }
     // ground and subfloor
     if (!focus) {
       const gnd = new THREE.Mesh(new THREE.PlaneGeometry(M.L + 1200, M.D + 1200), this.mat('#8F9A88'));

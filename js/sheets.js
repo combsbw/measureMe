@@ -14,7 +14,7 @@ import { mergeProject, mergeListLines, undoMerge, receiptText, receiptCount, new
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const XI = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24" style="width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:2"><path d="M9 6l6 6-6 6"/></svg>';
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '1.11.0';
 
 export function sheet(title, sub, body, label) {
   const w = document.createElement('div');
